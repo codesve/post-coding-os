@@ -1,0 +1,28 @@
+# Post-Coding OS
+
+## Part 0 · Two eras on one desk
+
+I built a four-layer keyboard layout to put every bracket and arrow within reach. Now I often start a coding task by speaking, and I haven't used that keyboard as my daily driver in over three months.
+
+![Seven layers from keyboard firmware to voice-driven multi-agent orchestration](assets/personal-os-7layer-stack-en.png)
+
+[中文版全景图](assets/personal-os-7layer-stack-zh.png)
+
+The bottom of this stack comes from years of typing code. The top comes from handing more of that work to agents. Both eras show up in the same session. I can describe a change by voice, switch to a terminal on another machine, then use a familiar shortcut to inspect the result.
+
+“Personal OS” is my shorthand for how those tools fit together. The first chapter archives a piece of hardware I rarely use now. The rest of the series follows the habits that survived the switch back to a laptop keyboard.
+
+## Series
+
+| Part | What it covers | Status |
+| --- | --- | --- |
+| [Part 0](./README.md) | The seven-layer map | Live |
+| [L0 · Hardware & firmware](L0-hardware-vial/) | Corne v4 and four Vial layers | Live |
+| L1 · OS keymap & mouseless control | Karabiner-Elements, Mouseless and Vimium C | Coming soon |
+| L2 · OS control center | Window management and shortcuts with Hammerspoon | Coming soon |
+| L3 · Terminals & sessions | Rex across machines and on mobile | Coming soon |
+| L4 · Files, configs & Git | Small edits in Neovim and Git operations in Lazygit | Coming soon |
+| L5 · Model routing | Choosing between local and cloud models | Coming soon |
+| L6 · Agents & voice | Coordinating agents in Orca and listening to briefings | Coming soon |
+
+[MIT license](LICENSE)
