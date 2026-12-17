@@ -4,7 +4,7 @@
 
 [← Part 0 · The seven-layer map](../README.md)
 
-![Pre-AI keyboard habits I still use today](assets/01-cover.png)
+![Pre-AI keyboard habits I still use today](assets/01-cover-en.png)
 
 None of this started as an AI-era invention. Remapping keys, holding `Tab` as an application and window sublayer, and using `Space` as a navigation and mouse layer are long-standing habits from before AI became part of my daily workflow. Back when most of the day went into writing code, the key layout came from Vim, split keyboards, and constantly moving between windows in a terminal.
 
@@ -48,7 +48,7 @@ Hold `Tab` and then `W` to enter the window management sublayer. Karabiner only 
 | `Tab + W + ←` / `→` | Narrower / wider | `narrower` / `wider` |
 | `Tab + W + ↓` / `↑` | Taller / shorter | `taller` / `shorter` |
 
-![Space navigation and mouse layer mappings](assets/02-space-layer.png)
+![Space navigation and mouse layer mappings](assets/02-space-layer-en.png)
 
 ### 2. Space navigation and mouse layer
 
@@ -72,7 +72,7 @@ Karabiner's `to.mouse_key` convention is positive `horizontal_wheel` = scroll le
 
 `768` is the Karabiner `mouse_key.x` / `mouse_key.y` count parameter, not a speed unit, and it does not convert directly to a fixed pixel speed. The value was chosen to approximate the feel of Mouseless free mode's default rhythm (`base_move_speed: 5px/tick`). Actual cursor speed also depends on macOS pointer tracking speed and display scaling; tune it by feel.
 
-![Window management and the L1-to-L2 handoff](assets/03-window-handoff.png)
+![Window management and the L1-to-L2 handoff](assets/03-window-handoff-en.png)
 
 ### 3. Vimium C browser layer
 
@@ -90,10 +90,10 @@ This is a buildable, lintable, and verifiable configuration, not a static snippe
 
 - `rules.ts` generates the committed [`karabiner/karabiner.json`](karabiner/karabiner.json) through the DSL in `utils.ts` (**the generated file is `karabiner.json`**). With the complete rules currently checked in, the selected **`Default` profile** generates **53 rules / 152 manipulators**; the non-selected `Clean` profile has **1 rule / 1 manipulator**. Counts follow the actual generated output.
 - `verify.sh` first parses the JSON, rebuilds `rules.ts` into a temporary directory and compares the output byte-for-byte with the committed config, then runs `karabiner_cli --lint-complex-modifications` if the tool exists on this machine, then runs Python `unittest` checks for structure, behavior, and generic secret/path boundaries, and finally runs the `utils.ts` self-test with isolated inputs. That self-test exercises the DSL helpers (`createHyperKey()`, `createVariableKey()`, `createVariableKeySubLayers()`, `createSimultaneousLayer()`, `window()`, `app()`, `open()`, `quit()`, `hammerspoon()`); `rules.ts` also calls these helpers directly, and `createVariableKeySubLayer()` is exercised through `createVariableKeySubLayers()`.
-- The root [`verify.sh`](verify.sh) additionally checks the Mouseless YAML, Vimium C JSON, all four PNGs (`1080×1440`, no PNG text metadata chunks), and a generic privacy scan (default patterns plus any externally injected denylist terms).
+- The root [`verify.sh`](verify.sh) additionally checks the Mouseless YAML, Vimium C JSON, all eight PNGs (four Chinese originals plus four English versions, `1080×1440`, no PNG text metadata chunks), that README image references resolve, and a generic privacy scan (default patterns plus any externally injected denylist terms).
 - The tests deliberately do not assert specific application names, website lists, or exact rule/manipulator counts, so editing the real entries later does not cause false failures.
 
-![TypeScript engineering and responsibility layers](assets/04-engineering.png)
+![TypeScript engineering and responsibility layers](assets/04-engineering-en.png)
 
 ## Source and improvements
 
@@ -125,7 +125,7 @@ yarn build            # generate karabiner.json from rules.ts
 yarn verify           # JSON parse, temp rebuild comparison, optional lint, unittest, utils self-test
 
 cd ..
-./verify.sh           # also checks Mouseless YAML, Vimium C JSON, 4 PNGs, generic privacy scan
+./verify.sh           # also checks Mouseless YAML, Vimium C JSON, 8 PNGs, README image refs, generic privacy scan
 ```
 
 - `karabiner/karabiner.json` is generated and committed. Edit `rules.ts` or `utils.ts` and run `yarn build`; do not hand-edit the JSON.
@@ -142,10 +142,14 @@ L1-karabiner-mouseless/
 ├── verify.sh                          # full L1 verification: YAML / JSON / PNG / privacy
 ├── assets/
 │   ├── README.md
-│   ├── 01-cover.png                   # cover
-│   ├── 02-space-layer.png             # Space navigation and mouse layer
-│   ├── 03-window-handoff.png          # window management and L1-to-L2 handoff
-│   └── 04-engineering.png             # TypeScript engineering and responsibility layers
+│   ├── 01-cover.png                   # cover (Chinese)
+│   ├── 01-cover-en.png                # cover (English)
+│   ├── 02-space-layer.png             # Space navigation and mouse layer (Chinese)
+│   ├── 02-space-layer-en.png          # Space navigation and mouse layer (English)
+│   ├── 03-window-handoff.png          # window management and L1-to-L2 handoff (Chinese)
+│   ├── 03-window-handoff-en.png       # window management and L1-to-L2 handoff (English)
+│   ├── 04-engineering.png             # TypeScript engineering and responsibility layers (Chinese)
+│   └── 04-engineering-en.png          # TypeScript engineering and responsibility layers (English)
 ├── karabiner/
 │   ├── LICENSE.md                     # upstream MIT license and modification notes
 │   ├── package.json
