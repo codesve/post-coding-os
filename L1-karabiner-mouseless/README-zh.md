@@ -90,7 +90,7 @@ Vimium C 文件是通用示例：[`vimium-c/settings.json`](vimium-c/settings.js
 
 - `rules.ts` 通过 `utils.ts` 里的 DSL 生成并提交 [`karabiner/karabiner.json`](karabiner/karabiner.json)（**生成文件为 `karabiner.json`**）。当前完整规则中，选中的 **`Default` profile** 实际生成 **53 条规则 / 152 个 manipulator**；未选中的 `Clean` profile 为 **1 条规则 / 1 个 manipulator**。数量以实际生成结果为准。
 - `verify.sh` 依次做 JSON 解析、把 `rules.ts` 重新构建到临时目录后与已提交配置逐字节比对、若本机存在 `karabiner_cli` 则执行 `--lint-complex-modifications`、运行 Python `unittest` 检查结构、行为与通用秘密/路径边界，最后用隔离输入运行 `utils.ts` 自测。自测覆盖 `createHyperKey()`、`createVariableKey()`、`createVariableKeySubLayers()`、`createSimultaneousLayer()`、`window()`、`app()`、`open()`、`quit()`、`hammerspoon()` 等 DSL 辅助；`rules.ts` 同样直接调用这些辅助，`createVariableKeySubLayer()` 则通过 `createVariableKeySubLayers()` 测试覆盖。
-- 目录根部的 [`verify.sh`](verify.sh) 再检查 Mouseless YAML、Vimium C JSON、四张 PNG（`1080×1440`，且无 PNG 文本元数据块）以及通用隐私扫描（默认模式 + 外部注入的 denylist 词）。
+- 目录根部的 [`verify.sh`](verify.sh) 再检查 Mouseless YAML、Vimium C JSON、八张 PNG（中英各四张，`1080×1440`，且无 PNG 文本元数据块）、README 图片引用是否存在，以及通用隐私扫描（默认模式 + 外部注入的 denylist 词）。
 - 测试刻意不断言具体应用名、网站清单或精确规则/manipulator 数量，因此后续修改真实条目也不会造成误报。
 
 ![TypeScript 工程化与职责分层](assets/04-engineering.png)
@@ -125,7 +125,7 @@ yarn build            # 由 rules.ts 生成 karabiner.json
 yarn verify           # JSON 解析、临时目录重建一致、可选 lint、unittest、utils 自测
 
 cd ..
-./verify.sh           # 额外校验 Mouseless YAML、Vimium C JSON、4 张 PNG、通用隐私扫描
+./verify.sh           # 额外校验 Mouseless YAML、Vimium C JSON、8 张 PNG（中英各 4 张）、README 图片引用、通用隐私扫描
 ```
 
 - `karabiner/karabiner.json` 是生成并提交的配置；改键位请编辑 `rules.ts` 或 `utils.ts`，再运行 `yarn build`，不要手改 JSON。
@@ -142,10 +142,14 @@ L1-karabiner-mouseless/
 ├── verify.sh                          # 整包校验：YAML / JSON / PNG / 隐私边界
 ├── assets/
 │   ├── README.md
-│   ├── 01-cover.png                   # 封面
-│   ├── 02-space-layer.png             # Space 导航与鼠标层
-│   ├── 03-window-handoff.png          # 窗口管理与 L1→L2 交接
-│   └── 04-engineering.png             # TypeScript 工程化与职责分层
+│   ├── 01-cover.png                   # 封面（中文版）
+│   ├── 01-cover-en.png                # 封面（英文版）
+│   ├── 02-space-layer.png             # Space 导航与鼠标层（中文版）
+│   ├── 02-space-layer-en.png          # Space 导航与鼠标层（英文版）
+│   ├── 03-window-handoff.png          # 窗口管理与 L1→L2 交接（中文版）
+│   ├── 03-window-handoff-en.png       # 窗口管理与 L1→L2 交接（英文版）
+│   ├── 04-engineering.png             # TypeScript 工程化与职责分层（中文版）
+│   └── 04-engineering-en.png          # TypeScript 工程化与职责分层（英文版）
 ├── karabiner/
 │   ├── LICENSE.md                     # 上游 MIT 许可与修改说明
 │   ├── package.json

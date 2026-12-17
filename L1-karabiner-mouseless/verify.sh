@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verify the whole L1 archive: Karabiner rules, Mouseless YAML, Vimium C JSON,
-# four 1080x1440 illustrations and generic secret/privacy boundaries.
+# eight 1080x1440 illustrations (Chinese and English sets), README image
+# references, and generic secret/privacy boundaries.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -13,11 +14,11 @@ fail() {
 
 # 1. Karabiner TS build/verify + structure/privacy assertions.
 "$root/karabiner/verify.sh"
-pass "Karabiner 完整规则（JSON 解析、重建一致性、结构/行为测试）"
+pass "Karabiner rules (JSON parse, rebuild consistency, structure/behavior tests)"
 
 # 2. Mouseless YAML parse + key assertions (Ruby ships with macOS).
 if ! command -v ruby >/dev/null 2>&1; then
-  fail "找不到 ruby，无法解析 YAML"
+  fail "ruby not found; cannot parse YAML"
 fi
 ruby -ryaml - "$root/mouseless/config.yaml" <<'RUBY'
 path = ARGV[0]
@@ -56,7 +57,7 @@ end
 
 puts "mouseless YAML parsed: grid=24x1 + 1x30, subgrid=10x3, base_move_speed=5.0"
 RUBY
-pass "Mouseless YAML 解析与关键键位断言"
+pass "Mouseless YAML parse and key mapping assertions"
 
 # 3. Vimium C JSON parse + structural settings assertions.
 python3 - "$root/vimium-c/settings.json" <<'PY'
@@ -79,21 +80,22 @@ host = urlparse(data["searchUrl"].replace("$s", "test")).hostname
 assert host, "searchUrl must have a hostname"
 print("vimium-c JSON parsed: vimSync=true keyLayout=2 exclusionRules=" + str(len(data["exclusionRules"])))
 PY
-pass "Vimium C JSON 解析与结构断言"
+pass "Vimium C JSON parse and structure assertions"
 
-# 4. Four PNG assets must all be exactly 1080x1440.
+# 4. Eight PNG assets (Chinese originals + English set) must be exactly 1080x1440.
 python3 - "$root/assets" <<'PY'
 import struct
 import sys
 from pathlib import Path
 
 assets = Path(sys.argv[1])
-expected = {
-    "01-cover.png",
-    "02-space-layer.png",
-    "03-window-handoff.png",
-    "04-engineering.png",
-}
+bases = [
+    "01-cover",
+    "02-space-layer",
+    "03-window-handoff",
+    "04-engineering",
+]
+expected = {f"{base}.png" for base in bases} | {f"{base}-en.png" for base in bases}
 actual = {p.name for p in assets.glob("*.png")}
 assert actual == expected, f"unexpected PNG set: {sorted(actual)}"
 for name in sorted(expected):
@@ -110,9 +112,58 @@ for name in sorted(expected):
         pos += 12 + length
     print(f"{name}: {width}x{height}, {len(data)} bytes, no text metadata")
 PY
-pass "四张 PNG 尺寸 1080×1440"
+pass "PNG assets: 8 files are 1080×1440 with no text metadata"
 
-# 5. Privacy boundary scan for tracked text files in this directory.
+# 5. README image references must resolve and use the right language set.
+python3 - "$root" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+bases = [
+    "01-cover",
+    "02-space-layer",
+    "03-window-handoff",
+    "04-engineering",
+]
+
+def png_refs(md_path):
+    text = md_path.read_text(encoding="utf-8")
+    refs = []
+    for target in link_re.findall(text):
+        target = target.strip()
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        target = target.split("#", 1)[0]
+        if target.lower().endswith(".png"):
+            refs.append(target)
+    return refs
+
+docs = [
+    (root / "README.md", png_refs(root / "README.md")),
+    (root / "README-zh.md", png_refs(root / "README-zh.md")),
+    (root / "assets" / "README.md", png_refs(root / "assets" / "README.md")),
+]
+
+en_expected = {f"assets/{base}-en.png" for base in bases}
+zh_expected = {f"assets/{base}.png" for base in bases}
+assert set(docs[0][1]) == en_expected, f"README.md PNG refs mismatch: {sorted(docs[0][1])}"
+assert set(docs[1][1]) == zh_expected, f"README-zh.md PNG refs mismatch: {sorted(docs[1][1])}"
+assets_names = {Path(ref).name for ref in docs[2][1]}
+all_names = {f"{base}-en.png" for base in bases} | {f"{base}.png" for base in bases}
+assert assets_names == all_names, f"assets/README.md PNG refs mismatch: {sorted(assets_names)}"
+
+for md_path, refs in docs:
+    for ref in refs:
+        resolved = (md_path.parent / ref).resolve()
+        assert resolved.is_file(), f"{md_path.name}: missing referenced image {ref}"
+    print(f"{md_path.relative_to(root)}: {len(refs)} PNG references resolve")
+PY
+pass "README image references resolve to the English and Chinese PNG sets"
+
+# 6. Privacy boundary scan for tracked text files in this directory.
 python3 - "$root" <<'PY'
 import re
 import sys
@@ -165,6 +216,6 @@ if violations:
     raise SystemExit("privacy scan failed:\n" + "\n".join(violations))
 print(f"privacy scan passed: {len(files)} text files, no absolute user paths, home-relative config paths, emails, IPs, keys or tokens; injected terms checked: {len(injected_terms)}")
 PY
-pass "隐私边界扫描（文本文件）"
+pass "Privacy boundary scan (text files)"
 
-printf '全部 L1 归档检查通过\n'
+printf 'All L1 archive checks passed\n'
