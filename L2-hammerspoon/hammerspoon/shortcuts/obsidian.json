@@ -1,0 +1,142 @@
+[
+  { "shortcut": "Cmd+N", "command": "New Note", "category": "File" },
+  { "shortcut": "Cmd+O", "command": "Quick Switcher", "category": "File" },
+  { "shortcut": "Cmd+S", "command": "Save File", "category": "File" },
+  { "shortcut": "Cmd+Shift+N", "command": "New Window", "category": "File" },
+
+  { "shortcut": "Cmd+Z", "command": "Undo", "category": "Edit" },
+  { "shortcut": "Cmd+Shift+Z", "command": "Redo", "category": "Edit" },
+  { "shortcut": "Cmd+A", "command": "Select All", "category": "Edit" },
+  { "shortcut": "Cmd+C", "command": "Copy", "category": "Edit" },
+  { "shortcut": "Cmd+V", "command": "Paste", "category": "Edit" },
+  { "shortcut": "Cmd+X", "command": "Cut", "category": "Edit" },
+  { "shortcut": "Tab", "command": "Indent", "category": "Edit" },
+  { "shortcut": "Shift+Tab", "command": "Unindent", "category": "Edit" },
+
+  {
+    "shortcut": "Cmd+P",
+    "command": "Command Palette",
+    "category": "Navigation"
+  },
+  {
+    "shortcut": "Cmd+Shift+F",
+    "command": "Global Search",
+    "category": "Navigation"
+  },
+  {
+    "shortcut": "Cmd+Opt+Left",
+    "command": "Navigate Back",
+    "category": "Navigation"
+  },
+  {
+    "shortcut": "Cmd+Opt+Right",
+    "command": "Navigate Forward",
+    "category": "Navigation"
+  },
+  {
+    "shortcut": "Cmd+Shift+E",
+    "command": "Reveal in File Explorer",
+    "category": "Navigation"
+  },
+  {
+    "shortcut": "Cmd+Shift+G",
+    "command": "Open Graph View",
+    "category": "Navigation"
+  },
+
+  { "shortcut": "Cmd+\\", "command": "Split Vertical", "category": "Pane" },
+  {
+    "shortcut": "Cmd+Shift+\\",
+    "command": "Split Horizontal",
+    "category": "Pane"
+  },
+
+  { "shortcut": "Cmd+E", "command": "Toggle Edit/Preview", "category": "View" },
+  {
+    "shortcut": "Cmd+Shift+L",
+    "command": "Toggle Outline",
+    "category": "View"
+  },
+  { "shortcut": "Cmd+,", "command": "Open Settings", "category": "View" },
+
+  { "shortcut": "Cmd+B", "command": "Toggle Bold", "category": "Markdown" },
+  { "shortcut": "Cmd+I", "command": "Toggle Italic", "category": "Markdown" },
+  { "shortcut": "Cmd+K", "command": "Insert Link", "category": "Markdown" },
+  {
+    "shortcut": "Cmd+Shift+K",
+    "command": "Insert Code Block",
+    "category": "Markdown"
+  },
+  {
+    "shortcut": "Cmd+Enter",
+    "command": "Toggle Checkbox",
+    "category": "Markdown"
+  },
+  { "shortcut": "Cmd+]", "command": "Indent List", "category": "Markdown" },
+  { "shortcut": "Cmd+[", "command": "Unindent List", "category": "Markdown" },
+
+  {
+    "shortcut": "H",
+    "command": "Go to Line Start (^)",
+    "category": "Vim Normal"
+  },
+  {
+    "shortcut": "L",
+    "command": "Go to Line End ($)",
+    "category": "Vim Normal"
+  },
+  {
+    "shortcut": "Y",
+    "command": "Yank to End of Line (y$)",
+    "category": "Vim Normal"
+  },
+  {
+    "shortcut": "jk",
+    "command": "Exit Insert Mode (Esc)",
+    "category": "Vim Insert"
+  },
+
+  {
+    "shortcut": "Space+f",
+    "command": "Quick Switcher",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+e",
+    "command": "Reveal in File Explorer",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+/",
+    "command": "Global Search",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+v",
+    "command": "Split Vertical",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+s",
+    "command": "Split Horizontal",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+d",
+    "command": "Open Daily Note",
+    "category": "Vim Leader"
+  },
+  {
+    "shortcut": "Space+p",
+    "command": "Command Palette",
+    "category": "Vim Leader"
+  },
+
+  { "shortcut": "gd", "command": "Follow Link", "category": "Vim Navigation" },
+  { "shortcut": "Ctrl+O", "command": "Go Back", "category": "Vim Navigation" },
+  {
+    "shortcut": "Ctrl+I",
+    "command": "Go Forward",
+    "category": "Vim Navigation"
+  }
+]
