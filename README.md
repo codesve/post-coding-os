@@ -18,7 +18,7 @@ The bottom of this stack comes from years of typing code. The top comes from han
 | --- | --- | --- |
 | [Part 0](./README.md) | The seven-layer map | Live |
 | [L0 · Hardware & firmware](L0-hardware-vial/) | Corne v4 and four Vial layers | Live |
-| L1 · OS keymap & mouseless control | Karabiner-Elements, Mouseless and Vimium C | Coming soon |
+| [L1 · OS keymap & mouseless control](L1-karabiner-mouseless/) | Karabiner-Elements, Mouseless and Vimium C | Live |
 | L2 · OS control center | Window management and shortcuts with Hammerspoon | Coming soon |
 | L3 · Terminals & sessions | Rex across machines and on mobile | Coming soon |
 | L4 · Files, configs & Git | Small edits in Neovim and Git operations in Lazygit | Coming soon |

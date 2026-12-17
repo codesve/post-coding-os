@@ -1,0 +1,15 @@
+{
+  "name": "l1-karabiner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "L1 Karabiner-Elements TypeScript DSL configuration",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsm rules.ts",
+    "verify": "./verify.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsm": "^2.3.0"
+  }
+}

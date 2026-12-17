@@ -1,0 +1,16 @@
+{
+  "name": "Vimium C",
+  "exclusionRules": [
+    {
+      "passKeys": "",
+      "pattern": ":https://mail.placeholder.test/"
+    },
+    {
+      "passKeys": "",
+      "pattern": "^https://docs\\.placeholder\\.test/"
+    }
+  ],
+  "keyLayout": 2,
+  "searchUrl": "https://search.placeholder.test/search?q=$s 搜索",
+  "vimSync": true
+}

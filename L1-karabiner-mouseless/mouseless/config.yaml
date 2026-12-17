@@ -1,0 +1,110 @@
+# Sample configuration; edit as needed.
+# Generic Mouseless configuration: 24×1 and 1×30 strip grids, a 10×3 subgrid,
+# base pointer speed 5px/tick, and a generic set of movement / click / wheel / free-mode keys.
+# Contains no personal full keyboard layout table, personal monitor assignments, or local private information.
+app_version: 1.0.0
+classname: AppConfig
+name: ''
+
+behavior_configs:
+  - name: main_behavior
+    # Pointer speed: 5px/tick; adjust movement and wheel multipliers for your screen and feel.
+    base_move_speed: 5.0
+    base_wheel_speed: 16.0
+    move_speed_multiplier: 3.0
+    wheel_speed_multiplier: 4.0
+    wheel_step_size: 100.0
+    wheel_step_size_large: 500.0
+    move_duration_ms: 100
+    movement_easing: 0.2
+    wheel_easing: 0.3
+    tap_threshold_ms: 250
+    default_mouse_action: click
+    free_mode_after_move: false
+    free_mode_auto_off_s: 10
+    grid_action_level: subgrid
+    hide_cursor_on_click: false
+    hide_location: bottom_left
+    initial_action_location: system_cursor
+    initial_overlay_monitor: with_mouse
+    mouse_value_cycle_behavior: once
+    move_real_cursor_with_virtual: false
+    multi_action_timeout_ms: 400
+    send_escape_after_global_alt_tap__windows: true
+
+# Leave empty: no preset personal monitor assignments or excluded input devices.
+custom_monitor_assignments: []
+excluded_input_devices: []
+
+grid_configs:
+  - name: position_based_columns
+    always_show_subgrid: false
+    hold_subgrid_key_for_nudge: true
+    nudges_per_cell: 4
+    strategy: subgrid
+    subgrid_dims:
+      - 10
+      - 3
+    subgrid_mouse_action_keys: 'QWERT YUIOP ASDFG HJKL; ZXCVB NM,./'
+    grid_defn:
+      # First strip: 24 cells across the screen horizontally.
+      - border_width: 0.0
+        callback: build_cell_strings
+        keys: 'QWERT YUIOP ASDFG HJKL; ZXCVB NM,./'
+        num_cells_x: 24
+        num_cells_y: 1
+      # Second strip: 30 cells down the screen vertically.
+      - border_width: 1.0
+        callback: build_cell_strings
+        keys: 'QWERT YUIOP ASDFG HJKL; ZXCVB NM,./'
+        num_cells_x: 1
+        num_cells_y: 30
+      # Third strip: 2×1 helper cells used for subgrid positioning.
+      - border_width: 0.0
+        callback: apply_strings_and_subgrid_to_cells
+        keys: ''
+        num_cells_x: 2
+        num_cells_y: 1
+
+keymaps:
+  - name: mac
+    entries:
+      # Pointer movement: HJKL.
+      move left: H
+      move down: J
+      move up: K
+      move right: L
+
+      # Mouse clicks: Space left button / R right button / E middle button.
+      left mouse button: Space
+      right mouse button: R
+      middle mouse button: E
+      execute mouse action: Space
+
+      # Wheel: M up, comma down, period left, slash right.
+      wheel up: M
+      wheel down: ','
+      wheel left: '.'
+      wheel right: '/'
+
+      # Free mode: OptionLeft tap toggles / moves; Esc exits.
+      # Mouseless has an independent entry point: its own grid and free-mode
+      # keys can be used directly, not only when triggered from Karabiner.
+      toggle free mode: OptionLeft tap
+      enter free mode: null
+      exit free mode: Escape
+      hold for move: OptionLeft
+      execute mouse move: OptionLeft tap
+      show overlay: CommandLeft tap
+      hide overlay: Escape
+      close UI element: Escape
+      undo last key: Backspace
+
+      # Grid and subgrid navigation (optional generic entries).
+      cycle grid action level: '2'
+      cycle font: '3'
+      cycle font reverse: shift+3
+      decrease overlay opacity: ArrowDown
+      increase overlay opacity: ArrowUp
+      switch monitor left: '['
+      switch monitor right: ']'
