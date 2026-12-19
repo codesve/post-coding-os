@@ -1,20 +1,54 @@
-# L2 · OS Control Center (Hammerspoon)
+# L2 · Hammerspoon Desktop Control Hub
 
 [English](README.md) | [中文](README-zh.md)
 
 [← Part 0 · The seven-layer map](../README.md)
 
-![Hammerspoon as a deterministic desktop control hub](assets/01-cover-en.png)
+L2 handles **window management**, **shortcut lookup** and **small desktop utilities**. Karabiner recognizes the key combinations in L1. Hammerspoon moves a window to the next display, finds a forgotten shortcut or locks the keyboard for cleaning.
 
-L2 is the deterministic execution layer that grew out of daily Mac use long before AI agents entered the workflow. Karabiner decides which key chord was pressed; Hammerspoon decides what that chord actually does: compute a window frame, move a window to another display, focus an app, route the input source, or run a guard rail. It is a small, boring, testable desktop control hub.
+**Illustrated guide** · 01 Overview → 02 Shortcut finder → 03 Window engine → 04 Small utilities
 
-The layer boundary is deliberate. L1 owns trigger keys and calls L2 through a URL scheme. L2 owns execution, geometry math, multi-display policy, application routing, input-source switching, and the offline Lua unit tests around those behaviors. Neither side duplicates the other's responsibilities.
+![Hammerspoon Desktop Control Hub with three cards for window management, shortcut lookup and small utilities](assets/01-cover-en.png)
 
-## Design principle: triggers in Karabiner, execution in Hammerspoon
+## Shortcut finder
+
+Global shortcuts are only half the story. Apps have their own commands, and seeing each command alongside its keys makes it easier to learn as you work.
+
+- **Search across apps.** Press `Option + Space` and type `Spotlight`. The cheatsheet shows `Cmd + Space`. Press Return to run it. [`cheatsheet.lua`](hammerspoon/cheatsheet.lua) (914 lines) combines macOS, Karabiner, Vimium, Neovim and app shortcuts with optional local sources, including Rex. Entries with actions can move windows, open or quit apps, open folders or URLs, send keystrokes and trigger Hammerspoon events.
+- **Learn the active app’s shortcuts.** With Chrome in front, press `Tab + H + K` to trigger `show-app-shortcuts`. Search for `Reopen` to find **Reopen Last Closed Tab** (`Cmd + Shift + T`). [`app_shortcuts.lua`](hammerspoon/app_shortcuts.lua) (807 lines) reads the current menu tree through Accessibility (AX) and can fall back to AppleScript. It prefers the supplied Chrome and Obsidian JSON catalogues when available and accepts an optional DBeaver export at `configdir/shortcuts/dbeaver_keys.csv`.
+
+The optional sources in `configdir/sources/` include Karabiner JSON, the two-column table under `## 日常键位` in the Rex guide, and Neovim `keymap()` lines.
+
+![The global cheatsheet finds Spotlight and Chrome’s shortcut chooser shows how to reopen a closed tab](assets/02-shortcuts-en.png)
+
+## Window management across displays
+
+L2 supports **23 window actions**. L1 maps 22 of them to `Tab + W` and binds `close` separately to `Cmd + Shift + W`. Hold `Tab + W` and press `H` for the left half, then repeat to use the left third. `I`, `O` and `P` target the first three displays in physical order. [`window.lua`](hammerspoon/window.lua) uses the available work area for layouts and recenters the pointer on the focused window after each action.
+
+![Window layouts, display order and usable space around the Dock](assets/03-window-engine-en.png)
+
+- **Half and third cycling.** `left-half`, `right-half`, `top-half`, and `bottom-half` cycle between `1/2` and `1/3` of the usable screen on repeated presses. Switching sides or orientation resets to `1/2`.
+- **Corners, center, restore, resize.** Four corners divide the usable frame in halves; `center` uses the usable frame; `restore` centers a `60% × 60%` window; `wider` / `narrower` / `taller` / `shorter` resize from the bottom-right edge with a 5% step and clamp to the visible screen bounds.
+- **Side layout.** `side-toggle` cycles left → center → right on landscape displays and top → middle → bottom on portrait displays.
+- **Physical display order.** `sortedScreens()` sorts by full-frame `x`, `y`, then screen `id`. `next-display` / `previous-display` wrap around that order; `display-1` / `display-2` / `display-3` jump directly and ignore out-of-range or same-screen targets.
+- **Maximize on target.** Moving displays calls `moveToScreen()` and then sets the target screen's usable frame. Every successful action also recenters the pointer on the focused window.
+
+## Small utilities
+
+![Six desktop tools for AI quota, Orca bots, input sources, keyboard cleaning, desktop toggles and system events](assets/04-utilities-en.png)
+
+- **Menu-bar AI quota.** The `quota_*` modules refresh local and remote usage through isolated Rex panes and flag stale results in the menu bar.
+- **Orca bot switcher.** With Orca in front, `Cmd+1` through `Cmd+9` select the corresponding visible bot. Other apps keep their own shortcuts.
+- **Per-app input source.** When L2 focuses an app, WeChat, Lark and QQ keep their current input source. Other apps switch to English.
+- **Keyboard cleaning.** Press `Tab + H + C` to lock the keyboard while you wipe the keys. Press `Esc + Space + Return` together to unlock, restore the Default Karabiner profile and reopen Mouseless.
+- **Desktop helpers.** Toggle sleep prevention or the live keypress overlay, or copy the frontmost app’s name or bundle ID.
+- **Watchers and sync.** `watchers.lua` reports display changes, warns about low battery and runs profile sync scripts. `dock.lua` reserves space for the Dock. `lark.lua` moves floating meeting windows to the next display.
+
+## How Karabiner triggers Hammerspoon
 
 - **Karabiner defines trigger keys.** The `Tab + W` window sublayer, application launch keys, and input-source keys live in L1. They send `hammerspoon://window?action=...`, `hammerspoon://app?name=...`, `hammerspoon://switch-to-english`, or `hammerspoon://switch-to-chinese`.
 - **Hammerspoon executes actions.** `window.lua` calculates frames and displays; `input_source.lua` applies the input-source policy; `utils.lua` and feature modules expose the remaining URL events.
-- **Every module stays small and independently testable.** Pure Lua tests mock the Hammerspoon runtime (`hs.screen`, `hs.window`, `hs.task`, `hs.timer`, `hs.canvas`, `hs.axuielement`) instead of requiring the Hammerspoon app to run.
+- **Tests run offline.** Lua tests mock Hammerspoon APIs such as `hs.screen`, `hs.window`, `hs.task`, `hs.timer`, `hs.canvas` and `hs.axuielement`.
 
 | Role | Responsibility | Location |
 | --- | --- | --- |
@@ -23,9 +57,9 @@ The layer boundary is deliberate. L1 owns trigger keys and calls L2 through a UR
 | Lua unit tests (L2) | Offline behavior checks against mocked Hammerspoon APIs | [`tests/`](tests/) |
 | Verification script (L2) | Lua syntax and tests, PNG checks, README refs, privacy scan | [`verify.sh`](verify.sh) |
 
-## URL scheme contract
+### URL events
 
-L2 registers **16 URL events**. The `window` event exposes **23 actions**. The contract is stable and intentionally small:
+L2 registers **16 URL events**. The `window` event exposes **23 window actions**.
 
 | Event | Parameters | Owner module | Behavior |
 | --- | --- | --- | --- |
@@ -48,9 +82,7 @@ L2 registers **16 URL events**. The `window` event exposes **23 actions**. The c
 
 The `window` actions are: `left-half`, `right-half`, `top-half`, `bottom-half`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `maximize`, `center`, `restore`, `wider`, `narrower`, `taller`, `shorter`, `side-toggle`, `next-display`, `previous-display`, `display-1`, `display-2`, `display-3`, `toggle-fullscreen`, and `close`.
 
-![Modular architecture and URL scheme contract](assets/02-architecture-en.png)
-
-## What L2 covers
+### Modules and shortcut data
 
 L2 contains **14 Lua modules**, one shell helper, and two shortcut data files:
 
@@ -58,12 +90,12 @@ L2 contains **14 Lua modules**, one shell helper, and two shortcut data files:
 | --- | --- |
 | [`hammerspoon/init.lua`](hammerspoon/init.lua) | Entry point: disables window animation, enables `hs.ipc`, watches Lua files for reload, loads all modules, and installs Spoons when `SpoonInstall` is available (missing `SpoonInstall` is skipped safely) |
 | [`hammerspoon/window.lua`](hammerspoon/window.lua) | Window geometry engine, 23 actions, multi-display routing, pointer centering, and URL bindings |
-| [`hammerspoon/input_source.lua`](hammerspoon/input_source.lua) | English/Chinese switching with a refresh handshake and per-app keep/switch policy |
+| [`hammerspoon/input_source.lua`](hammerspoon/input_source.lua) | Per-app policy (`KEEP_INPUT_SOURCE_BUNDLE_IDS`), switching between ABC (`com.apple.keylayout.ABC`) and WeType, and a Right Control event to refresh input focus |
 | [`hammerspoon/utils.lua`](hammerspoon/utils.lua) | Clipboard helpers, keypress overlay, sleep assertion toggle, and shared URL bindings |
 | [`hammerspoon/cheatsheet.lua`](hammerspoon/cheatsheet.lua) | Searchable shortcut chooser. Reads optional sources from `configdir/sources/` (`karabiner.json`, `rex-guide.md`, `neovim-keymaps.lua`) and keeps built-in macOS, Karabiner, Vimium, Neovim and app shortcuts |
 | [`hammerspoon/app_shortcuts.lua`](hammerspoon/app_shortcuts.lua) | Frontmost-app menu shortcut chooser with AppleScript fallback and optional JSON/CSV shortcut sets from `configdir/shortcuts/` |
-| [`hammerspoon/dock.lua`](hammerspoon/dock.lua) | Dock hide/show layout reconciliation: reserves the same left inset on every display, protects maximized windows, and never stores window layouts |
-| [`hammerspoon/keyboard_cleaner.lua`](hammerspoon/keyboard_cleaner.lua) | Keyboard lock mode with a three-key unlock chord, Karabiner Clean/Default recovery, and Mouseless suspend/reopen |
+| [`hammerspoon/dock.lua`](hammerspoon/dock.lua) | Reserves a left inset on each display and tracks maximized window IDs during Dock changes. Skips nonstandard, hidden, minimized and fullscreen windows without storing layouts |
+| [`hammerspoon/keyboard_cleaner.lua`](hammerspoon/keyboard_cleaner.lua) | Blocks typing, modifiers and media keys until the three-key unlock. Keeps a recovery marker until the Default Karabiner profile and Mouseless are restored |
 | [`hammerspoon/lark.lua`](hammerspoon/lark.lua) | Moves Lark Meetings floating windows to the next display |
 | [`hammerspoon/orca_bots.lua`](hammerspoon/orca_bots.lua) | Enables `Command+1`–`9` bot switching only while Orca is frontmost, with AXPress and pointer-click fallback |
 | [`hammerspoon/watchers.lua`](hammerspoon/watchers.lua) | Screen and battery watchers plus asynchronous profile sync scripts (`HAMMERSPOON_SYNC_DIR`, default `configdir/sync`) with coalescing and timeout cleanup |
@@ -74,30 +106,7 @@ L2 contains **14 Lua modules**, one shell helper, and two shortcut data files:
 | [`hammerspoon/shortcuts/chrome.json`](hammerspoon/shortcuts/chrome.json) | Generic Chrome shortcut catalogue used by `app_shortcuts.lua` |
 | [`hammerspoon/shortcuts/obsidian.json`](hammerspoon/shortcuts/obsidian.json) | Generic Obsidian shortcut catalogue used by `app_shortcuts.lua` |
 
-### 1. Window engine and multi-display policy
-
-`window.lua` computes every action from the focused window's `frame()` and screen's usable `frame()` rather than the full display rectangle. That keeps centering and side layouts clear of the menu bar and Dock. Key behaviors:
-
-- **Half and third cycling.** `left-half`, `right-half`, `top-half`, and `bottom-half` cycle between `1/2` and `1/3` of the usable screen on repeated presses. Switching sides or orientation resets to `1/2`.
-- **Corners, center, restore, resize.** Four corners divide the usable frame in halves; `center` uses the usable frame; `restore` centers a `60% × 60%` window; `wider` / `narrower` / `taller` / `shorter` resize from the bottom-right edge with a 5% step and clamp to the visible screen bounds.
-- **Side layout.** `side-toggle` cycles left → center → right on landscape displays and top → middle → bottom on portrait displays.
-- **Physical display order.** `sortedScreens()` sorts by full-frame `x`, `y`, then screen `id`. `next-display` / `previous-display` wrap around that order; `display-1` / `display-2` / `display-3` jump directly and ignore out-of-range or same-screen targets.
-- **Maximize on target.** Moving displays calls `moveToScreen()` and then sets the target screen's usable frame. Every successful action also recenters the pointer on the focused window.
-
-![Window engine and multi-display policy](assets/03-window-engine-en.png)
-
-### 2. Input sources, app routing, and shortcuts
-
-- **Input-source policy.** `input_source.lua` sets `com.apple.keylayout.ABC` for English and `com.tencent.inputmethod.wetype.pinyin` for Chinese. Switching away and back forces macOS to rebind the input context; a harmless Right Control flags event refreshes the active app. Chat apps in `KEEP_INPUT_SOURCE_BUNDLE_IDS` keep their current source; all other apps switch to English after `app` focus.
-- **Shortcut cheatsheet.** `cheatsheet.lua` builds a searchable chooser from built-in shortcuts plus optional local sources. It understands the Karabiner JSON shape, two-column Markdown tables under `## 日常键位`, and Neovim `keymap()` lines, and can execute window, app, URL, quit, folder, keystroke, and Hammerspoon URL actions.
-- **Per-app shortcut chooser.** `app_shortcuts.lua` reads menu trees through Accessibility with an AppleScript fallback, inserts JSON shortcut sets for Chrome and Obsidian, and accepts an optional DBeaver CSV at `configdir/shortcuts/dbeaver_keys.csv`.
-- **Dock reconciliation.** `dock.lua` stores only maximized-window identities during a transition, never window layouts. It measures the Dock inset, settles work areas, adjusts windows safely, and keeps nonstandard, hidden, minimized, and fullscreen windows untouched.
-- **Keyboard cleaning mode.** `keyboard_cleaner.lua` switches Karabiner to the Clean profile, quits Mouseless gracefully, swallows keyboard/modifier/media events, and unlocks with `Esc + Space + Return`. Recovery intent is persisted until the Default profile restore and Mouseless reopen succeed.
-- **Orca bot routing.** `orca_bots.lua` enables `Command+1`–`9` only while Orca is frontmost and selects the Nth visible Bot row with AXPress or a guarded pointer click.
-- **Watchers.** `watchers.lua` watches display count and low battery events, and runs executable `sync.sh` / `pull.sh` scripts from `HAMMERSPOON_SYNC_DIR` (default: `configdir/sync`) with coalesced follow-up runs and timeout cleanup.
-- **Quota dashboard.** `quota_menubar.lua`, `quota_rex.lua`, `quota_tui.lua`, and `quota_shell.sh` parse quota CLI output in isolated Rex panes, guard probe lifecycles, show a menu bar summary, and link to public provider usage pages.
-
-### 3. Lua unit tests and engineering verification
+## Offline Lua tests and verification
 
 The archive ships **6 Lua test files** with a mocked Hammerspoon runtime. Tests run with plain `lua` and do not require the Hammerspoon app or any private paths:
 
@@ -111,8 +120,6 @@ The archive ships **6 Lua test files** with a mocked Hammerspoon runtime. Tests 
 | [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 end-to-end scenario | TUI state guards, serialized quota probes, stale fallback, exit fencing, timers, reload cleanup |
 
 That is **59 named cases plus 1 end-to-end scenario = 60 passing checks** in total. `verify.sh` runs `luac -p` on every module and test, runs all 6 test files, checks the 8 PNG assets (dimensions, chunk CRCs, no text metadata), resolves README image references, and runs a generic privacy scan with optional external denylist injection.
-
-![Lua unit tests and verification pipeline](assets/04-lua-testing-en.png)
 
 ## Privacy and scope
 
@@ -156,12 +163,12 @@ L2-hammerspoon/
 │   ├── README.md                      # all eight illustrations
 │   ├── 01-cover.png                   # cover (Chinese)
 │   ├── 01-cover-en.png                # cover (English)
-│   ├── 02-architecture.png            # modular architecture and URL scheme (Chinese)
-│   ├── 02-architecture-en.png         # modular architecture and URL scheme (English)
+│   ├── 02-shortcuts.png               # global and per-app shortcut lookup (Chinese)
+│   ├── 02-shortcuts-en.png            # global and per-app shortcut lookup (English)
 │   ├── 03-window-engine.png           # window engine and multi-display policy (Chinese)
 │   ├── 03-window-engine-en.png        # window engine and multi-display policy (English)
-│   ├── 04-lua-testing.png             # Lua tests and verification pipeline (Chinese)
-│   └── 04-lua-testing-en.png          # Lua tests and verification pipeline (English)
+│   ├── 04-utilities.png               # six desktop utilities (Chinese)
+│   └── 04-utilities-en.png            # six desktop utilities (English)
 ├── hammerspoon/
 │   ├── init.lua                       # entry point and module loader
 │   ├── window.lua                     # window geometry engine and URL dispatch

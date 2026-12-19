@@ -48,9 +48,9 @@ from pathlib import Path
 assets = Path(sys.argv[1])
 bases = [
     "01-cover",
-    "02-architecture",
+    "02-shortcuts",
     "03-window-engine",
-    "04-lua-testing",
+    "04-utilities",
 ]
 expected = {f"{base}.png" for base in bases} | {f"{base}-en.png" for base in bases}
 actual = {p.name for p in assets.glob("*.png")}
@@ -91,9 +91,9 @@ root = Path(sys.argv[1])
 link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 bases = [
     "01-cover",
-    "02-architecture",
+    "02-shortcuts",
     "03-window-engine",
-    "04-lua-testing",
+    "04-utilities",
 ]
 
 def png_refs(md_path):
