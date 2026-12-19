@@ -146,11 +146,21 @@ local function click(context, window, row, point)
 	if not hitMatches(point, row, window) then return end
 	local pointer = hs.mouse.absolutePosition()
 	if not stillFocused(context) then return end
+	-- Recheck immediately before system event delivery: an inactive window
+	-- or overlay can cover the row without changing the frontmost app.
+	if not row:isValid() then return end
+	if not hitMatches(point, row, window) then return end
+	if not stillFocused(context) then return end
 
-	-- Post the pair to Orca with screen coordinates. Preserve a real mouse
-	-- movement if the pointer is now somewhere other than the click point.
-	local downPosted, downError = pcall(down.post, down, context.app)
-	local upPosted, upError = pcall(up.post, up, context.app)
+	-- Post the pair through the system event stream; Orca 1.4.315 ignores
+	-- app-targeted posts. Only post mouse-up after mouse-down is accepted.
+	-- Preserve a real mouse movement if the pointer is now somewhere other
+	-- than the click point.
+	local downPosted, downError = pcall(down.post, down)
+	local upPosted, upError = true, nil
+	if downPosted then
+		upPosted, upError = pcall(up.post, up)
+	end
 	local after = hs.mouse.absolutePosition()
 	if math.abs(after.x - point.x) < 1 and math.abs(after.y - point.y) < 1
 		and (after.x ~= pointer.x or after.y ~= pointer.y) then

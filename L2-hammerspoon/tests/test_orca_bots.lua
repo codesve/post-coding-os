@@ -8,7 +8,7 @@ local function contains(values, target)
 end
 
 local function fixture(startInOrca)
-	local s = { keys = {}, timers = {}, presses = {}, events = {}, now = 0, restores = 0 }
+	local s = { keys = {}, timers = {}, presses = {}, events = {}, postCalls = {}, now = 0, restores = 0 }
 	local orca, other = {}, {}
 	function orca.bundleID() return "com.stablyai.orca" end
 	function other.bundleID() return "com.example.other" end
@@ -136,10 +136,16 @@ local function fixture(startInOrca)
 					assert(#modifiers == 0)
 					return {
 						setProperty = function(_, property, value) assert(property == 1 and value == 1) end,
-						post = function(_, app)
-							assert(app == s.orca and s.front == app)
+						post = function(_, ...)
+							s.postCalls[#s.postCalls + 1] = {
+								kind = kind,
+								point = point,
+								argCount = select("#", ...),
+								front = s.front,
+							}
 							s.events[#s.events + 1] = { kind = kind, point = point }
 							s.pointer = s.userMovedTo or point
+							if kind == "down" and s.downPostError then error("down post failed") end
 							if kind == "up" and s.postError then error("post failed") end
 							if kind == "up" then
 								local hit = s:hitAt(point)
@@ -167,6 +173,21 @@ local function fixture(startInOrca)
 	s:setWindow(1)
 	assert(loadfile(source, "t", setmetatable({ hs = mock }, { __index = _G })))().init()
 	return s
+end
+
+local function assertPosts(s, expected)
+	assert(#s.postCalls == #expected,
+		("expected %d post calls, got %d"):format(#expected, #s.postCalls))
+	for i, want in ipairs(expected) do
+		local call = s.postCalls[i]
+		assert(call.kind == want.kind, "unexpected post kind")
+		assert(call.argCount == 0, "clicks must use the system event stream")
+		assert(call.front == s.orca, "posts must happen only while Orca is frontmost")
+		if want.point then
+			assert(call.point.x == want.point.x and call.point.y == want.point.y,
+				"unexpected post point")
+		end
+	end
 end
 
 local passed = 0
@@ -206,6 +227,7 @@ test("Command+9 follows sidebar reordering and does nothing with only eight rows
 	s:layout(rows)
 	s:key(9)
 	assert(s.active == s.bots[8] and #s.presses == 2 and #s.events == 0)
+	assertPosts(s, {})
 end)
 
 test("AXPress selects without pointer activity, and already-selected is a no-op", function()
@@ -215,6 +237,7 @@ test("AXPress selects without pointer activity, and already-selected is a no-op"
 	s:fire(s.timers[1])
 	s:key(8)
 	assert(#s.presses == 1 and #s.timers == 1 and #s.events == 0)
+	assertPosts(s, {})
 end)
 
 test("cached list follows reordering and replacement AX references", function()
@@ -227,6 +250,7 @@ test("cached list follows reordering and replacement AX references", function()
 	s:setWindow(1)
 	s:key(1)
 	assert(s.presses[3] == s.bots[1] and s.presses[3]:isValid())
+	assertPosts(s, {})
 end)
 
 test("move and resize use current row geometry, click once, and restore the pointer", function()
@@ -239,10 +263,20 @@ test("move and resize use current row geometry, click once, and restore the poin
 	assert(#s.presses == 1 and #s.events == 2 and s.active == s.bots[2])
 	assert(s.events[1].kind == "down" and s.events[2].kind == "up")
 	assert(s.events[1].point.x == -27 and s.events[1].point.y == 202)
+	assertPosts(s, {
+		{ kind = "down", point = { x = -27, y = 202 } },
+		{ kind = "up", point = { x = -27, y = 202 } },
+	})
 	s.window.rect = { x = -200, y = 10, w = 1100, h = 700 }
 	s:key(3)
 	assert(#s.presses == 1 and #s.events == 4 and s.active == s.bots[3])
 	assert(s.pointer == before and s.restores == 2)
+	assertPosts(s, {
+		{ kind = "down" },
+		{ kind = "up" },
+		{ kind = "down" },
+		{ kind = "up" },
+	})
 end)
 
 test("a successful AXPress with no selection falls back using the latest frame", function()
@@ -255,6 +289,10 @@ test("a successful AXPress with no selection falls back using the latest frame",
 	s:fire(s.timers[1])
 	assert(#s.events == 2 and s.active == s.bots[2] and s.restores == 1)
 	assert(s.events[1].point.x == 273 and s.events[1].point.y == 272)
+	assertPosts(s, {
+		{ kind = "down", point = { x = 273, y = 272 } },
+		{ kind = "up", point = { x = 273, y = 272 } },
+	})
 end)
 
 test("late callbacks never act on a superseded key, reordered row, another window or app", function()
@@ -276,6 +314,7 @@ test("late callbacks never act on a superseded key, reordered row, another windo
 	s:activate(s.other)
 	s:fire(s.timers[4])
 	assert(#s.events == 0)
+	assertPosts(s, {})
 end)
 
 test("a quick return to the still-selected row wins over the previous request", function()
@@ -289,6 +328,7 @@ test("a quick return to the still-selected row wins over the previous request", 
 	s:fire(s.timers[1])
 	s:fire(s.timers[2])
 	assert(s.active == s.bots[1] and #s.events == 2)
+	assertPosts(s, { { kind = "down" }, { kind = "up" } })
 end)
 
 test("collapsed and hidden lists, missing ordinals and clipped start are safe, and re-expand recovers", function()
@@ -307,6 +347,7 @@ test("collapsed and hidden lists, missing ordinals and clipped start are safe, a
 	s:layout(s.bots)
 	s:key(2)
 	assert(s.presses[2] == s.bots[2] and #s.events == 0)
+	assertPosts(s, {})
 end)
 
 test("counts nested Bot rows, excluding unrelated groups and controls", function()
@@ -342,6 +383,7 @@ test("hit test rejects an unrelated row, same-window menu, foreign window and fo
 	assert(#s.presses == 4 and #s.events == 0 and s.restores == 0)
 	s:key(1)
 	assert(#s.presses == 4)
+	assertPosts(s, {})
 end)
 
 test("AX and event exceptions recover, mouse drag and real pointer movement are preserved", function()
@@ -359,14 +401,75 @@ test("AX and event exceptions recover, mouse drag and real pointer movement are 
 	s.dragging = true
 	s:key(1)
 	assert(#s.events == 0)
+	assertPosts(s, {})
 	s.dragging = false
 	s.postError = true
 	s:key(1)
 	assert(#s.events == 2 and s.pointer == before and s.restores == 1)
+	assertPosts(s, { { kind = "down" }, { kind = "up" } })
 	s.postError = false
 	s.userMovedTo = { x = 321, y = 654 }
 	s:key(1)
 	assert(s.active == s.bots[1] and s.pointer == s.userMovedTo and s.restores == 1)
+	assert(#s.events == 4)
+	assertPosts(s, {
+		{ kind = "down" },
+		{ kind = "up" },
+		{ kind = "down" },
+		{ kind = "up" },
+	})
+end)
+
+test("a new inactive overlay at the click point aborts before posting", function()
+	local s = fixture(true)
+	s.pressMode = "fails"
+	local inactiveOverlay = s.node("AXGroup", { AXWindow = s.node("AXWindow") })
+	local checks = 0
+	s.hitOverride = function()
+		checks = checks + 1
+		if checks == 1 then return s.bots[1].label end
+		return inactiveOverlay
+	end
+	s:key(1)
+	assert(checks >= 2)
+	assertPosts(s, {})
+	assert(#s.events == 0 and #s.presses == 1 and not s.active and s.restores == 0)
+end)
+
+test("losing focus after the first hit aborts before posting", function()
+	local s = fixture(true)
+	s.pressMode = "fails"
+	local checks = 0
+	s.hitOverride = function()
+		checks = checks + 1
+		if checks == 2 then s.front = s.other end
+		return s.bots[1].label
+	end
+	s:key(1)
+	assert(checks >= 2)
+	assertPosts(s, {})
+	assert(#s.events == 0 and #s.presses == 1 and not s.active and s.restores == 0)
+end)
+
+test("a failed mouse-down post skips mouse-up and recovers pointer and hotkeys", function()
+	local s = fixture(true)
+	s.pressMode = "fails"
+	s.downPostError = true
+	local before = s.pointer
+	s:key(1)
+	assertPosts(s, { { kind = "down" } })
+	assert(#s.events == 1 and s.events[1].kind == "down")
+	assert(s.pointer == before and s.restores == 1)
+	assert(not s.active and s.keys["1"].enabled)
+	s.downPostError = false
+	s:key(1)
+	assertPosts(s, {
+		{ kind = "down" },
+		{ kind = "down" },
+		{ kind = "up" },
+	})
+	assert(#s.events == 3 and s.active == s.bots[1])
+	assert(s.pointer == before and s.restores == 2 and s.keys["1"].enabled)
 end)
 
 print(("%d Orca Bot shortcut tests passed"):format(passed))

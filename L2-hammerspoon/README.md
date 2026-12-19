@@ -114,12 +114,12 @@ The archive ships **6 Lua test files** with a mocked Hammerspoon runtime and **1
 | [`tests/test_window.lua`](tests/test_window.lua) | 7 named cases | Half/third cycling, portrait side-toggle, usable-frame centering, physical display ordering, direct display jumps, Lark floating window cycling, keypress canvas placement |
 | [`tests/test_dock.lua`](tests/test_dock.lua) | 23 named cases | Dock show/hide insets across displays, negative display origins, display unplug migration, repeated notifications, width changes, AX fallback, error isolation, timers |
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 9 named cases | Source parsing, escaped pipes, aliases, legacy-entry exclusion, missing sources, action dispatch |
-| [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 12 named cases | Watcher gating, row reordering, AXPress, pointer fallback, stale callbacks, hit testing, exception recovery |
+| [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 15 named cases | Watcher gating, row reordering, AXPress, pointer fallback, stale callbacks, hit testing, pre-delivery overlay and focus rechecks, failed down-post recovery |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 named cases | Watcher/task coalescing, sync directory env handling, timeout cleanup, reload safety, keyboard-cleaner recovery, Orca hotkey lifecycle |
 | [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 end-to-end scenario | Fixed AGY account slots, per-account snapshots and caches, Gemini-only summaries and alerts, retry backoff and hold, stale fallback, task deadlines, reload cleanup, GC |
 | [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 18 named cases | Codex app-server stdio/RPC, AGY JSON parsing, alias redaction, opt-in SSH errors, unknown identity rejection, fractional reset timestamps, process-group reaping, cancellation |
 
-That is **59 named Lua cases plus 1 end-to-end Lua scenario = 60 Lua checks**, and **18 Python provider cases = 78 passing checks** in total. `verify.sh` runs `luac -p` on every Lua module and test, checks Python syntax and runs the Python provider tests, runs all 6 Lua test files, checks the 8 PNG assets (dimensions, chunk CRCs, no text metadata), resolves README image references, and runs a generic privacy scan over Lua, Python and documentation files with optional external denylist injection.
+That is **62 named Lua cases plus 1 end-to-end Lua scenario = 63 Lua checks**, and **18 Python provider cases = 81 passing checks** in total. `verify.sh` runs `luac -p` on every Lua module and test, checks Python syntax and runs the Python provider tests, runs all 6 Lua test files, checks the 8 PNG assets (dimensions, chunk CRCs, no text metadata), resolves README image references, and runs a generic privacy scan over Lua, Python and documentation files with optional external denylist injection.
 
 ## Privacy and scope
 
