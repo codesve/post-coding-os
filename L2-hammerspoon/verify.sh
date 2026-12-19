@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Verify the L2 archive: Lua syntax, all Lua unit tests, eight 1080x1440 PNGs
-# (Chinese and English sets) with valid CRCs and no text metadata, README image
-# references, and generic privacy boundaries with external denylist injection.
+# Verify the L2 archive: Lua/Python syntax, all Lua unit tests and offline
+# provider tests, eight 1080x1440 PNGs (Chinese and English sets) with valid
+# CRCs and no text metadata, README image references, and generic privacy
+# boundaries with external denylist injection.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -23,9 +24,17 @@ fi
 luac -p "$root"/hammerspoon/*.lua "$root"/tests/*.lua
 pass "Lua syntax checks passed for all module and test files"
 
-# 2. Shell syntax check for the quota helper.
-bash -n "$root/hammerspoon/quota_shell.sh"
-pass "Shell syntax check passed for hammerspoon/quota_shell.sh"
+# 2. Python syntax check for the quota provider and its offline tests.
+python3 - "$root/hammerspoon/quota_provider.py" "$root/tests/test_quota_provider.py" <<'PY'
+import sys
+from pathlib import Path
+
+for name in sys.argv[1:]:
+    path = Path(name)
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    print(f"{path.name}: Python syntax ok")
+PY
+pass "Python syntax checks passed for the quota provider and tests"
 
 # 3. Run every Lua unit test from the archive root.
 (
@@ -37,7 +46,11 @@ pass "Shell syntax check passed for hammerspoon/quota_shell.sh"
 )
 pass "All Lua unit tests passed"
 
-# 4. Eight PNG assets (Chinese originals + English set) must be exactly 1080x1440,
+# 4. Run the offline Python provider tests.
+python3 -B "$root/tests/test_quota_provider.py"
+pass "Python provider tests passed"
+
+# 5. Eight PNG assets (Chinese originals + English set) must be exactly 1080x1440,
 #    carry valid chunk CRCs, and contain no PNG text metadata chunks.
 python3 - "$root/assets" <<'PY'
 import struct
@@ -81,7 +94,7 @@ for name in sorted(expected):
 PY
 pass "PNG assets: 8 files are 1080×1440 with valid CRCs and no text metadata"
 
-# 5. README image references must resolve and use the right language set.
+# 6. README image references must resolve and use the right language set.
 python3 - "$root" <<'PY'
 import re
 import sys
@@ -130,7 +143,7 @@ for md_path, refs in docs:
 PY
 pass "README image references resolve to the English and Chinese PNG sets"
 
-# 6. Privacy boundary scan for text files in this directory.
+# 7. Privacy boundary scan for text files in this directory.
 python3 - "$root" <<'PY'
 import os
 import re
@@ -138,7 +151,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-text_suffixes = {".md", ".lua", ".sh", ".json", ".txt", ".yaml", ".yml"}
+text_suffixes = {".md", ".lua", ".py", ".sh", ".json", ".txt", ".yaml", ".yml"}
 files = []
 for path in root.rglob("*"):
     if path.is_file() and path.suffix in text_suffixes:
@@ -148,16 +161,34 @@ patterns = {
     "absolute user path": re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+"),
     "home-relative path": re.compile(r"~/(?:\.config|code|projects)/"),
     "private key": re.compile(r"BEGIN [A-Z ]*PRIVATE KEY"),
-    "token-like secret": re.compile(r"\b(?:gh[p|o]_|sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})"),
+    "token-like secret": re.compile(
+        r"\b(?:"
+        r"gh[pousr]_[A-Za-z0-9_]{20,}|"
+        r"github_pat_[A-Za-z0-9_]{20,}|"
+        r"sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}|"
+        r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|"
+        r"(?:AKIA|ASIA)[0-9A-Z]{16}|"
+        r"AIza[0-9A-Za-z_-]{35}|"
+        r"xox[baprs]-[A-Za-z0-9-]{10,}|"
+        r"hf_[A-Za-z0-9]{20,}|"
+        r"glpat-[A-Za-z0-9_-]{20,}|"
+        r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
+        r")"
+    ),
+    "credential assignment": re.compile(
+        r"(?i)\b(?:api[_-]?key|access[_-]?token|secret[_-]?key|password)\s*[:=]\s*[\"'][A-Za-z0-9._-]{16,}[\"']"
+    ),
+    "bearer token": re.compile(r"\bBearer\s+[A-Za-z0-9._-]{20,}"),
     "email address": re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
     "IPv4 address": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
 }
 
 # Private denylist terms are injected externally (env or file), never stored here.
 injected_terms = []
-for term in os.environ.get("L2_PRIVACY_DENYLIST", "").splitlines():
-    if term.strip():
-        injected_terms.append(term.strip())
+for raw in os.environ.get("L2_PRIVACY_DENYLIST", "").splitlines():
+    for part in raw.split(","):
+        if part.strip():
+            injected_terms.append(part.strip())
 denylist_file = os.environ.get("L2_PRIVACY_DENYLIST_FILE", "")
 if denylist_file:
     with open(denylist_file, encoding="utf-8") as handle:
@@ -178,7 +209,7 @@ for path in sorted(files):
                 violations.append(f"{rel}:{number}: injected denylist term")
 if violations:
     raise SystemExit("privacy scan failed:\n" + "\n".join(violations))
-print(f"privacy scan passed: {len(files)} text files, no absolute user paths, home-relative config paths, emails, IPs, keys or tokens; injected terms checked: {len(injected_terms)}")
+print(f"privacy scan passed: {len(files)} text files (including Python), no absolute user paths, home-relative config paths, emails, IPs, keys or tokens; injected terms checked: {len(injected_terms)}")
 PY
 pass "Privacy boundary scan (text files)"
 
