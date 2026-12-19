@@ -37,7 +37,7 @@ L2 支持 **23 个窗口动作**。L1 将其中 22 个映射到 `Tab + W` 子层
 
 ![六个场景涵盖 AI 额度、Orca Bot、输入法、键盘清洁、桌面开关与系统监听](assets/04-utilities.png)
 
-- **AI 额度菜单栏监控。** `quota_*` 模块通过隔离的 Rex 窗格自动刷新本机与远端额度，在菜单栏标记过期数据。
+- **AI 额度菜单栏监控。** `quota_*` 模块与 `quota_provider.py` 通过结构化 CLI 输出查询本机 Codex 与本机 AGY，按账号缓存 AGY 快照，并在菜单栏标记过期或故障来源。远端 AGY 探测默认关闭，仅在启动 Hammerspoon 前显式设置 `QUOTA_REMOTE_HOST` 为 SSH 主机别名时才会启用 `Remote Host` 来源。
 - **Orca Bot 快捷切换。** 仅在 Orca 处于前台时，按 `Cmd+1` 到 `Cmd+9` 选择对应的可见 Bot，其他应用保留自己的快捷键。
 - **按应用自动切输入法。** 通过 L2 聚焦应用时，微信、Lark 和 QQ 保留当前输入法，其他应用切到英文。
 - **键盘清洁锁定模式。** 按 `Tab + H + C` 触发 `clean-keyboard` 后即可擦拭键盘。同时按 `Esc + Space + Return` 解锁，恢复 Karabiner 的 Default 配置并重新打开 Mouseless。
@@ -48,14 +48,14 @@ L2 支持 **23 个窗口动作**。L1 将其中 22 个映射到 `Tab + W` 子层
 
 - **触发键定义在 Karabiner。** `Tab + W` 窗口子层、应用启动键与输入法切换键都在 L1，只负责发送 `hammerspoon://window?action=...`、`hammerspoon://app?name=...`、`hammerspoon://switch-to-english` 或 `hammerspoon://switch-to-chinese`。
 - **动作执行归 Hammerspoon。** `window.lua` 计算窗口矩形与目标显示器；`input_source.lua` 执行输入法策略；`utils.lua` 与各功能模块提供其余 URL 事件。
-- **测试离线运行。** Lua 测试模拟 `hs.screen`、`hs.window`、`hs.task`、`hs.timer`、`hs.canvas` 和 `hs.axuielement` 等 Hammerspoon API。
+- **测试离线运行。** Lua 测试模拟 `hs.screen`、`hs.window`、`hs.task`、`hs.timer`、`hs.canvas` 和 `hs.axuielement` 等 Hammerspoon API；Python 提供器测试只使用本地伪造进程，不调用已安装的 CLI 或 SSH。
 
 | 角色 | 职责 | 位置 |
 | --- | --- | --- |
 | Karabiner-Elements + TypeScript DSL（L1） | 触发键、`Tab + W` 窗口子层、输入法触发 | L1 归档；只保留调用契约 |
 | Hammerspoon（L2） | URL 事件分发、窗口引擎、应用与输入法路由、工程校验 | [`hammerspoon/`](hammerspoon/) |
 | Lua 单元测试（L2） | 基于 Hammerspoon API mock 的离线行为测试 | [`tests/`](tests/) |
-| 校验脚本（L2） | Lua 语法与单测、PNG 检查、README 引用、隐私扫描 | [`verify.sh`](verify.sh) |
+| 校验脚本（L2） | Lua/Python 语法与测试、PNG 检查、README 引用、隐私扫描 | [`verify.sh`](verify.sh) |
 
 ### URL 事件
 
@@ -84,7 +84,7 @@ L2 共注册 **16 个 URL 事件**，其中 `window` 事件提供 **23 个窗口
 
 ### 模块与快捷键数据
 
-L2 包含 **14 个 Lua 模块**、1 个 Shell 辅助脚本和 2 个快捷键数据文件：
+L2 包含 **13 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键数据文件：
 
 | 模块 | 职责 |
 | --- | --- |
@@ -99,16 +99,15 @@ L2 包含 **14 个 Lua 模块**、1 个 Shell 辅助脚本和 2 个快捷键数�
 | [`hammerspoon/lark.lua`](hammerspoon/lark.lua) | 把 Lark 会议浮动窗口移到下一块显示器 |
 | [`hammerspoon/orca_bots.lua`](hammerspoon/orca_bots.lua) | 仅在 Orca 前台时启用 `Command+1`–`9` 切换 Bot，支持 AXPress 与受保护的指针点击回退 |
 | [`hammerspoon/watchers.lua`](hammerspoon/watchers.lua) | 显示器与低电量监听，以及异步配置同步脚本（`HAMMERSPOON_SYNC_DIR`，默认 `configdir/sync`），支持合并触发与超时清理 |
-| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | 菜单栏额度摘要、过期数据处理、定时刷新与公开额度链接 |
-| [`hammerspoon/quota_rex.lua`](hammerspoon/quota_rex.lua) | 通过本机与远端 Rex 路由串行执行额度 CLI 探测的协程驱动 |
-| [`hammerspoon/quota_tui.lua`](hammerspoon/quota_tui.lua) | 额度 CLI 终端输出的纯解析器与状态守卫 |
-| [`hammerspoon/quota_shell.sh`](hammerspoon/quota_shell.sh) | 额度探测窗格使用的过期令牌 Shell 包装脚本 |
+| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | 菜单栏额度摘要，固定 AGY 账号槽位、按账号缓存快照、仅汇总 Gemini 分组并据此提醒、按需启用远端探测、失败退避、过期数据处理、定时刷新与公开额度链接 |
+| [`hammerspoon/quota_tasks.lua`](hammerspoon/quota_tasks.lua) | `quota_provider.py` 的 `hs.task` 运行器，管理各来源超时、取消与原生回调清理 |
+| [`hammerspoon/quota_provider.py`](hammerspoon/quota_provider.py) | 一次性提供器：查询 Codex app-server 与本机 AGY JSON 命令，仅在设置 `QUOTA_REMOTE_HOST` 时按需通过 SSH 查询远端 AGY，仅输出规范化窗口和通用账号别名 |
 | [`hammerspoon/shortcuts/chrome.json`](hammerspoon/shortcuts/chrome.json) | `app_shortcuts.lua` 使用的通用 Chrome 快捷键目录 |
 | [`hammerspoon/shortcuts/obsidian.json`](hammerspoon/shortcuts/obsidian.json) | `app_shortcuts.lua` 使用的通用 Obsidian 快捷键目录 |
 
-## 离线 Lua 单元测试与校验
+## 离线测试与校验
 
-归档包含 **6 个 Lua 测试文件**，全部使用 mock 的 Hammerspoon 运行时；测试只需系统 `lua` 即可运行，不依赖 Hammerspoon 应用，也不依赖任何私有路径：
+归档包含 **6 个 Lua 测试文件**（使用 mock 的 Hammerspoon 运行时）与 **1 个 Python 提供器测试模块**（18 个离线 `unittest` 用例）。Lua 测试只需系统 `lua`；Python 提供器测试只使用本地伪造进程和临时目录，不调用已安装的 CLI 或 SSH，也不依赖 Hammerspoon 应用或任何私有路径：
 
 | 测试文件 | 用例数 | 覆盖范围 |
 | --- | --- | --- |
@@ -117,15 +116,16 @@ L2 包含 **14 个 Lua 模块**、1 个 Shell 辅助脚本和 2 个快捷键数�
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 9 个命名用例 | 数据源解析、转义竖线、搜索别名、旧条目排除、缺失数据源、动作分发 |
 | [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 12 个命名用例 | 前台门控、行重排、AXPress、指针回退、过期回调、命中测试、异常恢复 |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 个命名用例 | 监听/任务合并、同步目录环境变量处理、超时清理、重载安全、清洁模式恢复、Orca 热键生命周期 |
-| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | TUI 状态守卫、串行额度探测、过期回退、退出围栏、定时器、重载清理 |
+| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | 固定 AGY 账号槽位、按账号快照与缓存、仅汇总 Gemini 分组及提醒、失败退避与暂停、过期回退、任务超时、重载清理、GC |
+| [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 18 个命名用例 | Codex app-server stdio/RPC、AGY JSON 解析、别名脱敏、按需启用的 SSH 错误、未知身份拒绝、小数秒重置时间、进程组回收、取消 |
 
-合计 **59 个命名用例 + 1 个端到端场景 = 60 项校验全部通过**。`verify.sh` 会执行所有模块与测试的 `luac -p` 语法检查、运行全部 6 个测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行支持外部禁词注入的通用隐私扫描。
+合计 **59 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 60 项 Lua 校验**，再加 **18 个 Python 提供器用例 = 共 78 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 6 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
 
 ## 隐私与范围
 
 归档自包含，不包含凭据、API Key、Token、私钥、绝对用户路径、私有仓库名、内部主机名或个人邮箱。默认隐私扫描检查绝对用户主目录路径、主目录相对配置/代码路径、私钥块、令牌类密钥、邮箱地址与 IPv4 地址。项目专用禁词可在校验时通过 `L2_PRIVACY_DENYLIST` 或 `L2_PRIVACY_DENYLIST_FILE` 外部注入，注入词不会存入仓库。
 
-额度模块使用通用账号别名（`A1`、`B1`、`G1`）和通用 `Remote Host` 标签，不包含个人账号或主机标签；配置同步监听使用可配置目录，不写死个人路径；速查面板只读取 `configdir/sources/` 下的可选数据源，不加载可执行配置。
+额度模块使用通用账号别名（`A1`、`B1`、`G1`）、通用样例句柄（`alpha`、`beta`、`gamma`）和通用 `Remote Host` 标签，不包含个人账号或主机标签；提供器仅输出规范化窗口、别名和错误码。配置同步监听使用可配置目录，不写死个人路径；速查面板只读取 `configdir/sources/` 下的可选数据源，不加载可执行配置。
 
 代码中保留的真实应用与布局名称清单如下，便于核对：
 
@@ -136,13 +136,14 @@ L2 包含 **14 个 Lua 模块**、1 个 Shell 辅助脚本和 2 个快捷键数�
 
 ## 快速开始与校验
 
-把 [`hammerspoon/`](hammerspoon/) 中的内容复制到 Hammerspoon 配置目录（即 `hs.configdir`）后重载 Hammerspoon。加载时，`init.lua` 会关闭窗口动画、启用 `hs.ipc`、启动 Lua 文件监听、加载全部模块，并通过 `utils.init()` 默认开启屏幕与系统防休眠。Spoon 安装采用尽力而为策略：缺少 `SpoonInstall` 时启动继续并记录跳过日志。可选快捷键数据源放在 `configdir/sources/`，可选 JSON/CSV 快捷键集放在 `configdir/shortcuts/`，可选配置同步脚本放在 `configdir/sync/` 或 `HAMMERSPOON_SYNC_DIR` 指定的目录。
+把 [`hammerspoon/`](hammerspoon/) 中的内容复制到 Hammerspoon 配置目录（即 `hs.configdir`）后重载 Hammerspoon。加载时，`init.lua` 会关闭窗口动画、启用 `hs.ipc`、启动 Lua 文件监听、加载全部模块，并通过 `utils.init()` 默认开启屏幕与系统防休眠。Spoon 安装采用尽力而为策略：缺少 `SpoonInstall` 时启动继续并记录跳过日志。可选快捷键数据源放在 `configdir/sources/`，可选 JSON/CSV 快捷键集放在 `configdir/shortcuts/`，可选配置同步脚本放在 `configdir/sync/` 或 `HAMMERSPOON_SYNC_DIR` 指定的目录。远端 AGY 额度探测默认关闭；如需启用，请在启动 Hammerspoon 前将 SSH 主机别名写入 `QUOTA_REMOTE_HOST`（例如执行 `launchctl setenv QUOTA_REMOTE_HOST my-ssh-alias`），并使用非交互密钥认证与已核实的主机密钥。`launchctl setenv` 只影响新启动的进程，设置后须完全退出并重新启动 Hammerspoon；仅重载 Lua 配置不会生效。
 
 在本目录运行测试与完整归档校验：
 
 ```bash
 cd L2-hammerspoon
 lua tests/test_window.lua
+python3 -B tests/test_quota_provider.py
 ./verify.sh
 
 # 可选：外部注入隐私禁词
@@ -150,7 +151,7 @@ L2_PRIVACY_DENYLIST="private-term" ./verify.sh
 L2_PRIVACY_DENYLIST_FILE=/path/to/terms.txt ./verify.sh
 ```
 
-`verify.sh` 需要 `lua`、`luac`、`bash` 与 `python3`。它用英文输出 `PASS` / `FAIL`，任一 Lua 语法检查、测试用例、PNG 检查、README 引用检查或隐私检查失败都会以非零状态退出。
+`verify.sh` 需要 `lua`、`luac`、`bash` 与 `python3`。它用英文输出 `PASS` / `FAIL`，任一 Lua 或 Python 语法检查、Lua 或 Python 测试用例、PNG 检查、README 引用检查或隐私检查失败都会以非零状态退出。
 
 ## 文件结构
 
@@ -158,7 +159,7 @@ L2_PRIVACY_DENYLIST_FILE=/path/to/terms.txt ./verify.sh
 L2-hammerspoon/
 ├── README.md                          # 英文主说明
 ├── README-zh.md                       # 中文说明
-├── verify.sh                          # Lua / PNG / README / 隐私校验
+├── verify.sh                          # Lua / Python / PNG / README / 隐私校验
 ├── assets/
 │   ├── README.md                      # 8 张配图说明
 │   ├── 01-cover.png                   # 封面（中文）
@@ -181,10 +182,9 @@ L2-hammerspoon/
 │   ├── lark.lua                       # Lark 会议窗口辅助
 │   ├── orca_bots.lua                  # Orca Bot 快捷键路由
 │   ├── watchers.lua                   # 显示器、电量与配置同步监听
-│   ├── quota_menubar.lua              # 额度菜单栏摘要
-│   ├── quota_rex.lua                  # 额度探测协程驱动
-│   ├── quota_tui.lua                  # 额度 TUI 解析与守卫
-│   ├── quota_shell.sh                 # 过期令牌 Shell 包装脚本
+│   ├── quota_menubar.lua              # 额度菜单栏摘要与账号缓存
+│   ├── quota_tasks.lua                # 额度提供器任务与超时管理
+│   ├── quota_provider.py              # 规范化 Codex 与 AGY 额度提供器
 │   └── shortcuts/
 │       ├── chrome.json                # 通用 Chrome 快捷键集
 │       └── obsidian.json              # 通用 Obsidian 快捷键集
@@ -193,6 +193,7 @@ L2-hammerspoon/
     ├── test_dock.lua                  # Dock 切换测试
     ├── test_orca_bots.lua             # Orca Bot 路由测试
     ├── test_quota_menubar.lua         # 额度端到端场景
+    ├── test_quota_provider.py         # 离线 Codex 与 AGY 提供器测试
     ├── test_task_lifecycle.lua        # 监听、清洁模式与热键生命周期测试
     └── test_window.lua                # 窗口几何与多屏测试
 ```
