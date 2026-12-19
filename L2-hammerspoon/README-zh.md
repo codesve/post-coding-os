@@ -114,12 +114,12 @@ L2 包含 **13 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键
 | [`tests/test_window.lua`](tests/test_window.lua) | 7 个命名用例 | 半屏/三分之一循环、竖屏侧边切换、可用工作区居中、物理显示器排序、直接跳屏、Lark 浮窗循环、按键浮层定位 |
 | [`tests/test_dock.lua`](tests/test_dock.lua) | 23 个命名用例 | 多屏 Dock 显隐边距、负坐标显示器、拔屏迁移、重复通知、宽度变化、AX 回退、错误隔离、定时器 |
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 9 个命名用例 | 数据源解析、转义竖线、搜索别名、旧条目排除、缺失数据源、动作分发 |
-| [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 12 个命名用例 | 前台门控、行重排、AXPress、指针回退、过期回调、命中测试、异常恢复 |
+| [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 15 个命名用例 | 前台门控、行重排、AXPress、指针回退、过期回调、命中测试、投递前遮挡与失焦复核、按下失败恢复 |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 个命名用例 | 监听/任务合并、同步目录环境变量处理、超时清理、重载安全、清洁模式恢复、Orca 热键生命周期 |
 | [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | 固定 AGY 账号槽位、按账号快照与缓存、仅汇总 Gemini 分组及提醒、失败退避与暂停、过期回退、任务超时、重载清理、GC |
 | [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 18 个命名用例 | Codex app-server stdio/RPC、AGY JSON 解析、别名脱敏、按需启用的 SSH 错误、未知身份拒绝、小数秒重置时间、进程组回收、取消 |
 
-合计 **59 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 60 项 Lua 校验**，再加 **18 个 Python 提供器用例 = 共 78 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 6 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
+合计 **62 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 63 项 Lua 校验**，再加 **18 个 Python 提供器用例 = 共 81 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 6 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
 
 ## 隐私与范围
 
