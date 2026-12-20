@@ -20,7 +20,7 @@ The bottom of this stack comes from years of typing code. The top comes from han
 | [L0 · Hardware & firmware](L0-hardware-vial/) | Corne v4 and four Vial layers | Live |
 | [L1 · OS keymap & mouseless control](L1-karabiner-mouseless/) | Karabiner-Elements, Mouseless and Vimium C | Live |
 | [L2 · OS control center](L2-hammerspoon/) | Window management, app routing and input switching with Hammerspoon | Live |
-| L3 · Terminals & sessions | Rex across machines and on mobile | Coming soon |
+| [L3 · Terminals & sessions](L3-rex-terminal/) | Rex across machines and on mobile | Live |
 | L4 · Files, configs & Git | Small edits in Neovim and Git operations in Lazygit | Coming soon |
 | L5 · Model routing | Choosing between local and cloud models | Coming soon |
 | L6 · Agents & voice | Coordinating agents in Orca and listening to briefings | Coming soon |
