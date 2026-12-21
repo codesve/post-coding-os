@@ -1,0 +1,31 @@
+# L4 Lazygit baseline configuration.
+# The live Lazygit config is empty (0 bytes), so Lazygit runs on its built-in
+# defaults. This file records the effective defaults used in the workflow and
+# keeps no personal paths, custom commands or theme overrides.
+
+gui:
+  colorScheme: auto
+  border: rounded
+  showFileTree: true
+  showRandomTip: true
+  sidePanelWidth: 0.3333
+  commitLength:
+    show: true
+
+git:
+  autoFetch: true
+  autoRefresh: true
+  autoDetectExternalChanges: true
+  fetchAll: true
+  commit:
+    signOff: false
+    autoWrapCommitMessage: true
+    autoWrapWidth: 72
+
+refresher:
+  refreshInterval: 10
+  fetchInterval: 60
+  externalChangeCheckInterval: 2
+
+confirmOnQuit: false
+customCommands: []
