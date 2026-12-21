@@ -1,0 +1,73 @@
+# Minimal, plain Starship prompt.
+format = """
+$directory\
+$git_branch\
+$git_status\
+$nodejs\
+$rust\
+$golang\
+$php\
+$java\
+$cmd_duration\
+\n$character"""
+
+add_newline = true
+
+[character]
+success_symbol = "[❯](bold green) "
+error_symbol = "[❯](bold red) "
+
+[directory]
+style = "bold cyan"
+format = "[$path]($style) "
+truncation_length = 4
+truncation_symbol = "…/"
+
+[git_branch]
+symbol = " "
+style = "fg:244"
+format = "on [$symbol$branch]($style) "
+
+[git_status]
+style = "bold red"
+format = '([\[$all_status$ahead_behind\]]($style) )'
+conflicted = "="
+ahead = "⇡"
+behind = "⇣"
+diverged = "⇕"
+untracked = "?"
+stashed = '\$'
+modified = "!"
+staged = "+"
+renamed = "»"
+deleted = "✘"
+
+[nodejs]
+symbol = " "
+style = "fg:244"
+format = "via [$symbol($version)]($style) "
+
+[rust]
+symbol = " "
+style = "fg:244"
+format = "via [$symbol($version)]($style) "
+
+[golang]
+symbol = " "
+style = "fg:244"
+format = "via [$symbol($version)]($style) "
+
+[php]
+symbol = " "
+style = "fg:244"
+format = "via [$symbol($version)]($style) "
+
+[java]
+symbol = " "
+style = "fg:244"
+format = "via [$symbol($version)]($style) "
+
+[cmd_duration]
+min_time = 1000
+style = "fg:244"
+format = "took [$duration]($style) "
