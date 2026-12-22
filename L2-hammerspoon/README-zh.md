@@ -37,7 +37,7 @@ L2 支持 **23 个窗口动作**。L1 将其中 22 个映射到 `Tab + W` 子层
 
 ![六个场景涵盖 AI 额度、Orca Bot、输入法、键盘清洁、桌面开关与系统监听](assets/04-utilities.png)
 
-- **AI 额度菜单栏监控。** `quota_*` 模块与 `quota_provider.py` 通过结构化 CLI 输出查询本机 Codex 与本机 AGY，按账号缓存 AGY 快照，并在菜单栏标记过期或故障来源。远端 AGY 探测默认关闭，仅在启动 Hammerspoon 前显式设置 `QUOTA_REMOTE_HOST` 为 SSH 主机别名时才会启用 `Remote Host` 来源。
+- **AI 额度菜单栏监控。** `quota_*` 模块与 `quota_provider.py` 通过结构化 CLI 与 API 输出查询本机 Codex、本机 AGY 与 OpenCode Go，按账号缓存 AGY 与 OpenCode Go 快照，并在菜单栏标记过期或故障来源。OpenCode Go 通过官方 `/inference/go/v1/usage` 接口展示 5 小时、每周和每月剩余比例，凭据仅在内存中读取自 `OPENCODE_API_KEY` 或临时本地 `opencode serve` 的一次性随机 Basic Auth 密码，不打印、不落盘。远端 AGY 探测默认关闭，仅在启动 Hammerspoon 前显式设置 `QUOTA_REMOTE_HOST` 为 SSH 主机别名时才会启用 `Remote Host` 来源。
 - **Orca Bot 快捷切换。** 仅在 Orca 处于前台时，按 `Cmd+1` 到 `Cmd+9` 选择对应的可见 Bot，其他应用保留自己的快捷键。
 - **按应用自动切输入法。** 通过 L2 聚焦应用时，微信、Lark 和 QQ 保留当前输入法，其他应用切到英文。
 - **键盘清洁锁定模式。** 按 `Tab + H + C` 触发 `clean-keyboard` 后即可擦拭键盘。同时按 `Esc + Space + Return` 解锁，恢复 Karabiner 的 Default 配置并重新打开 Mouseless。
@@ -99,15 +99,15 @@ L2 包含 **13 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键
 | [`hammerspoon/lark.lua`](hammerspoon/lark.lua) | 把 Lark 会议浮动窗口移到下一块显示器 |
 | [`hammerspoon/orca_bots.lua`](hammerspoon/orca_bots.lua) | 仅在 Orca 前台时启用 `Command+1`–`9` 切换 Bot，支持 AXPress 与受保护的指针点击回退 |
 | [`hammerspoon/watchers.lua`](hammerspoon/watchers.lua) | 显示器与低电量监听，以及异步配置同步脚本（`HAMMERSPOON_SYNC_DIR`，默认 `configdir/sync`），支持合并触发与超时清理 |
-| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | 菜单栏额度摘要，固定 AGY 账号槽位、按账号缓存快照、仅汇总 Gemini 分组并据此提醒、按需启用远端探测、失败退避、过期数据处理、定时刷新与公开额度链接 |
-| [`hammerspoon/quota_tasks.lua`](hammerspoon/quota_tasks.lua) | `quota_provider.py` 的 `hs.task` 运行器，管理各来源超时、取消与原生回调清理 |
-| [`hammerspoon/quota_provider.py`](hammerspoon/quota_provider.py) | 一次性提供器：查询 Codex app-server 与本机 AGY JSON 命令，仅在设置 `QUOTA_REMOTE_HOST` 时按需通过 SSH 查询远端 AGY，仅输出规范化窗口和通用账号别名 |
+| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | 菜单栏额度摘要，固定 AGY 账号槽位、按账号缓存快照、OpenCode Go 5 小时/每周/每月摘要与缓存、仅汇总 AGY 的 Gemini 分组并据此提醒、按需启用远端探测、失败退避、过期数据处理、定时刷新与公开额度链接 |
+| [`hammerspoon/quota_tasks.lua`](hammerspoon/quota_tasks.lua) | `quota_provider.py` 的 `hs.task` 运行器，管理各来源超时（含 OpenCode Go）、取消与原生回调清理 |
+| [`hammerspoon/quota_provider.py`](hammerspoon/quota_provider.py) | 一次性提供器：查询 Codex app-server、本机 AGY JSON 命令与 OpenCode Go 用量 API（凭据仅内存读取，拒绝重定向），仅在设置 `QUOTA_REMOTE_HOST` 时按需通过 SSH 查询远端 AGY，仅输出规范化窗口、通用账号别名和错误码 |
 | [`hammerspoon/shortcuts/chrome.json`](hammerspoon/shortcuts/chrome.json) | `app_shortcuts.lua` 使用的通用 Chrome 快捷键目录 |
 | [`hammerspoon/shortcuts/obsidian.json`](hammerspoon/shortcuts/obsidian.json) | `app_shortcuts.lua` 使用的通用 Obsidian 快捷键目录 |
 
 ## 离线测试与校验
 
-归档包含 **6 个 Lua 测试文件**（使用 mock 的 Hammerspoon 运行时）与 **1 个 Python 提供器测试模块**（18 个离线 `unittest` 用例）。Lua 测试只需系统 `lua`；Python 提供器测试只使用本地伪造进程和临时目录，不调用已安装的 CLI 或 SSH，也不依赖 Hammerspoon 应用或任何私有路径：
+归档包含 **6 个 Lua 测试文件**（使用 mock 的 Hammerspoon 运行时）与 **1 个 Python 提供器测试模块**（24 个离线 `unittest` 用例）。Lua 测试只需系统 `lua`；Python 提供器测试只使用本地伪造进程和临时目录，不调用已安装的 CLI 或 SSH，也不依赖 Hammerspoon 应用或任何私有路径：
 
 | 测试文件 | 用例数 | 覆盖范围 |
 | --- | --- | --- |
@@ -116,16 +116,16 @@ L2 包含 **13 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 9 个命名用例 | 数据源解析、转义竖线、搜索别名、旧条目排除、缺失数据源、动作分发 |
 | [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 15 个命名用例 | 前台门控、行重排、AXPress、指针回退、过期回调、命中测试、投递前遮挡与失焦复核、按下失败恢复 |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 个命名用例 | 监听/任务合并、同步目录环境变量处理、超时清理、重载安全、清洁模式恢复、Orca 热键生命周期 |
-| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | 固定 AGY 账号槽位、按账号快照与缓存、仅汇总 Gemini 分组及提醒、失败退避与暂停、过期回退、任务超时、重载清理、GC |
-| [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 18 个命名用例 | Codex app-server stdio/RPC、AGY JSON 解析、别名脱敏、按需启用的 SSH 错误、未知身份拒绝、小数秒重置时间、进程组回收、取消 |
+| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | 固定 AGY 账号槽位、按账号与 OpenCode Go 快照及缓存、仅汇总 AGY 的 Gemini 分组及提醒、OpenCode Go 降级与暂停、失败退避、过期回退、任务超时、重载清理、GC |
+| [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 24 个命名用例 | Codex app-server stdio/RPC、AGY JSON 解析、别名脱敏、按需启用的 SSH 错误、OpenCode Go 解析/schema、本地 Basic Auth、拒绝重定向、脱敏用量错误、未知身份拒绝、小数秒重置时间、进程组回收、取消 |
 
-合计 **62 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 63 项 Lua 校验**，再加 **18 个 Python 提供器用例 = 共 81 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 6 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
+合计 **62 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 63 项 Lua 校验**，再加 **24 个 Python 提供器用例 = 共 87 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 6 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
 
 ## 隐私与范围
 
 归档自包含，不包含凭据、API Key、Token、私钥、绝对用户路径、私有仓库名、内部主机名或个人邮箱。默认隐私扫描检查绝对用户主目录路径、主目录相对配置/代码路径、私钥块、令牌类密钥、邮箱地址与 IPv4 地址。项目专用禁词可在校验时通过 `L2_PRIVACY_DENYLIST` 或 `L2_PRIVACY_DENYLIST_FILE` 外部注入，注入词不会存入仓库。
 
-额度模块使用通用账号别名（`A1`、`B1`、`G1`）、通用样例句柄（`alpha`、`beta`、`gamma`）和通用 `Remote Host` 标签，不包含个人账号或主机标签；提供器仅输出规范化窗口、别名和错误码。配置同步监听使用可配置目录，不写死个人路径；速查面板只读取 `configdir/sources/` 下的可选数据源，不加载可执行配置。
+额度模块使用通用账号别名（`A1`、`B1`、`G1`）、通用样例句柄（`alpha`、`beta`、`gamma`）和通用 `Remote Host` 标签，不包含个人账号或主机标签；提供器仅输出规范化窗口、别名和错误码。OpenCode Go 凭据仅在内存中读取自 `OPENCODE_API_KEY` 或临时本地服务的一次性密码，不打印、不落盘、不回显到错误中。配置同步监听使用可配置目录，不写死个人路径；速查面板只读取 `configdir/sources/` 下的可选数据源，不加载可执行配置。
 
 代码中保留的真实应用与布局名称清单如下，便于核对：
 
@@ -136,7 +136,7 @@ L2 包含 **13 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键
 
 ## 快速开始与校验
 
-把 [`hammerspoon/`](hammerspoon/) 中的内容复制到 Hammerspoon 配置目录（即 `hs.configdir`）后重载 Hammerspoon。加载时，`init.lua` 会关闭窗口动画、启用 `hs.ipc`、启动 Lua 文件监听、加载全部模块，并通过 `utils.init()` 默认开启屏幕与系统防休眠。Spoon 安装采用尽力而为策略：缺少 `SpoonInstall` 时启动继续并记录跳过日志。可选快捷键数据源放在 `configdir/sources/`，可选 JSON/CSV 快捷键集放在 `configdir/shortcuts/`，可选配置同步脚本放在 `configdir/sync/` 或 `HAMMERSPOON_SYNC_DIR` 指定的目录。远端 AGY 额度探测默认关闭；如需启用，请在启动 Hammerspoon 前将 SSH 主机别名写入 `QUOTA_REMOTE_HOST`（例如执行 `launchctl setenv QUOTA_REMOTE_HOST my-ssh-alias`），并使用非交互密钥认证与已核实的主机密钥。`launchctl setenv` 只影响新启动的进程，设置后须完全退出并重新启动 Hammerspoon；仅重载 Lua 配置不会生效。
+把 [`hammerspoon/`](hammerspoon/) 中的内容复制到 Hammerspoon 配置目录（即 `hs.configdir`）后重载 Hammerspoon。加载时，`init.lua` 会关闭窗口动画、启用 `hs.ipc`、启动 Lua 文件监听、加载全部模块，并通过 `utils.init()` 默认开启屏幕与系统防休眠。Spoon 安装采用尽力而为策略：缺少 `SpoonInstall` 时启动继续并记录跳过日志。可选快捷键数据源放在 `configdir/sources/`，可选 JSON/CSV 快捷键集放在 `configdir/shortcuts/`，可选配置同步脚本放在 `configdir/sync/` 或 `HAMMERSPOON_SYNC_DIR` 指定的目录。OpenCode Go 额度探测可通过 `OPENCODE_API_KEY` 或已安装的 `opencode` 可执行文件（`~/.local/bin/opencode` 或 `~/.opencode/bin/opencode`）启用。远端 AGY 额度探测默认关闭；如需启用，请在启动 Hammerspoon 前将 SSH 主机别名写入 `QUOTA_REMOTE_HOST`（例如执行 `launchctl setenv QUOTA_REMOTE_HOST my-ssh-alias`），并使用非交互密钥认证与已核实的主机密钥。`launchctl setenv` 只影响新启动的进程，设置后须完全退出并重新启动 Hammerspoon；仅重载 Lua 配置不会生效。
 
 在本目录运行测试与完整归档校验：
 
@@ -184,7 +184,7 @@ L2-hammerspoon/
 │   ├── watchers.lua                   # 显示器、电量与配置同步监听
 │   ├── quota_menubar.lua              # 额度菜单栏摘要与账号缓存
 │   ├── quota_tasks.lua                # 额度提供器任务与超时管理
-│   ├── quota_provider.py              # 规范化 Codex 与 AGY 额度提供器
+│   ├── quota_provider.py              # 规范化 Codex、AGY 与 OpenCode Go 额度提供器
 │   └── shortcuts/
 │       ├── chrome.json                # 通用 Chrome 快捷键集
 │       └── obsidian.json              # 通用 Obsidian 快捷键集
@@ -193,7 +193,7 @@ L2-hammerspoon/
     ├── test_dock.lua                  # Dock 切换测试
     ├── test_orca_bots.lua             # Orca Bot 路由测试
     ├── test_quota_menubar.lua         # 额度端到端场景
-    ├── test_quota_provider.py         # 离线 Codex 与 AGY 提供器测试
+    ├── test_quota_provider.py         # 离线 Codex、AGY 与 OpenCode Go 提供器测试
     ├── test_task_lifecycle.lua        # 监听、清洁模式与热键生命周期测试
     └── test_window.lua                # 窗口几何与多屏测试
 ```

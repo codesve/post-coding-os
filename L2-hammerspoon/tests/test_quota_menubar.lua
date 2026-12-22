@@ -118,12 +118,18 @@ local function success()
 	finish("codex", good())
 	finish("agy", good("G1"))
 	finish("remote", good("B1"))
+	finish("opencode", { windows = {
+		{ kind = "session", remaining = 75, reset = now + 5000 },
+		{ kind = "weekly", remaining = 60, reset = now + 10000 },
+		{ kind = "monthly", remaining = 40, reset = now + 20000 },
+	} })
 end
 local function menu()
 	local rows = bar.menu()
 	for i, alias in ipairs({ "A1", "B1", "G1" }) do
 		assert(rows[i + 1].title:find("^AGY " .. alias), "missing fixed slot " .. alias)
 	end
+	assert(rows[5].title:find("^OpenCode Go"), "missing OpenCode Go slot")
 	return rows
 end
 local function manual()
@@ -143,7 +149,7 @@ end
 quota.init()
 quota.init()
 manual()
-assert(created == 3 and menu()[#menu()].disabled)
+assert(created == 4 and menu()[#menu()].disabled)
 finish("codex", good(nil, 5))
 assert(bar.title == "额度!" and bar.menu()[1].title == "本机 Codex · 5h 53% / 周 5%")
 assert(bar.menu()[1].menu[1].title:find("重置"))
@@ -151,6 +157,11 @@ local first = good("A1", 1)
 first.extra, first.windows[1].extra, first.windows[2].group = "PRIVATE", "PRIVATE", "PRIVATE"
 finish("agy", first)
 finish("remote", good("B1"))
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75, reset = now + 5000 },
+	{ kind = "weekly", remaining = 60, reset = now + 10000 },
+	{ kind = "monthly", remaining = 40, reset = now + 20000 },
+} })
 local stored = saved["quotaSnapshot.A1"]
 assert(stored.source == "agy" and stored.checkedAt == now and stored.windows[1].remaining == 1)
 assert(not stored.account and not stored.extra and not stored.windows[1].extra and not stored.windows[2].group)
@@ -158,19 +169,28 @@ assert(stored.windows[1].reset == now + 5000 and stored.windows[3].group == "thi
 first.windows[1].remaining = 2
 assert(stored.windows[1].remaining == 1, "must copy the snapshot")
 assert(menu()[4].title == "AGY G1 · — 未登录（暂无缓存）")
-for index = 6, 8 do
+assert(menu()[5].title == "OpenCode Go · 5h 75% / 周 60% / 月 40%")
+assert(menu()[5].menu[1].title:find("重置"))
+assert(saved["quotaSnapshot.opencode"].source == "opencode")
+for index = 7, 10 do
 	for _, link in ipairs(bar.menu()[index].menu) do link.fn() end
 end
-assert(#opened == 10 and opened[1] == "https://platform.deepseek.com/usage")
+assert(#opened == 11 and opened[1] == "https://platform.deepseek.com/usage")
 assert(opened[10] == "https://aistudio.google.com/apikey")
+assert(opened[11] == "https://opencode.ai/console/go")
 tick(899)
 assert(not next(running))
 tick(1)
 finish("agy", good("G1", 3))
 finish("remote", good("G1", 66))
 finish("codex", good())
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75 },
+	{ kind = "weekly", remaining = 60 },
+	{ kind = "monthly", remaining = 40 },
+} })
 assert(menu()[4].title:find("G1（Remote Host）") and menu()[4].title:find("周 66%%"))
-assert(menu()[5].title == "-" and saved["quotaSnapshot.G1"].source == "remote")
+assert(menu()[6].title == "-" and saved["quotaSnapshot.G1"].source == "remote")
 assert(menu()[2].title:find("周 1%% · 未登录（缓存） · 本机"))
 assert(menu()[2].menu[4].title:find(os.date("%Y-%m-%d %H:%M:%S", stored.checkedAt), 1, true))
 assert(menu()[2].menu[1].title:find("重置") and menu()[2].menu[3].title:find("Claude / GPT"))
@@ -181,6 +201,11 @@ assert(bar.title == "额度!")
 now = now + 1
 finish("agy", good("G1", 79))
 finish("codex", good())
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75 },
+	{ kind = "weekly", remaining = 60 },
+	{ kind = "monthly", remaining = 40 },
+} })
 assert(menu()[4].title:find("G1（本机）") and menu()[4].title:find("周 79%%"))
 assert(saved["quotaSnapshot.G1"].source == "agy" and saved["quotaSnapshot.G1"].checkedAt == now)
 assert(bar.title == "额度")
@@ -195,10 +220,12 @@ manual()
 finish("codex", { error = "denied" })
 finish("agy", { error = "denied" })
 finish("remote", { error = "version" })
+finish("opencode", { error = "denied" })
 assert(bar.title == "额度 ⚠" and bar.tip:find("下次重试") and bar.tip:find("上次成功"))
 assert(bar.menu()[1].title:find("~5h") and not bar.menu()[2].title:find("G1"))
-assert(menu()[5].title:find("本机 AGY") and menu()[5].menu[1].title:find("暂停"))
-assert(menu()[6].title:find("Remote Host AGY") and bar.tip:find("1.5.30", 1, true))
+assert(menu()[5].title:find("未登录（缓存） · 本机", 1, true))
+assert(menu()[6].title:find("本机 AGY") and menu()[6].menu[1].title:find("暂停"))
+assert(menu()[7].title:find("Remote Host AGY") and bar.tip:find("1.5.30", 1, true))
 assert(menu()[4].title:find("登录待确认（缓存）") and saved["quotaSnapshot.A1"] == stored)
 tick(29)
 assert(not next(running))
@@ -215,27 +242,40 @@ quota.init()
 assert(not next(running) and bar.tip:find("暂停"))
 manual()
 success()
-assert(not saved["quotaRetry.agy"] and not saved["quotaRetry.codex"] and not saved["quotaRetry.remote"])
+assert(not saved["quotaRetry.agy"] and not saved["quotaRetry.codex"]
+	and not saved["quotaRetry.remote"] and not saved["quotaRetry.opencode"])
 assert(menu()[2].title:find("未登录（缓存）") and bar.title == "额度")
 shutdown()
 package.loaded.quota_menubar = nil
 quota = require("quota_menubar")
 quota.init()
 assert(menu()[2].title:find("周 1%%") and menu()[2].title:find("登录待确认（缓存）"))
+assert(menu()[5].title:find("5h 75%% / 周 60%% / 月 40%%") and menu()[5].title:find("登录待确认（缓存）"))
 assert(bar.title == "额度", "restored cache is never live")
 finish("codex", good())
 finish("agy", good("PRIVATE", 5))
 finish("remote", good())
-assert(menu()[5].title:find("本机 AGY") and menu()[6].title:find("Remote Host AGY"))
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75 },
+	{ kind = "weekly", remaining = 60 },
+	{ kind = "monthly", remaining = 40 },
+} })
+assert(menu()[6].title:find("本机 AGY") and menu()[7].title:find("Remote Host AGY"))
 assert(not bar.tip:find("PRIVATE") and bar.title == "额度!")
 for k in pairs(saved) do
-	assert(k == "quotaSnapshot.A1" or k == "quotaSnapshot.B1" or k == "quotaSnapshot.G1")
+	assert(k == "quotaSnapshot.A1" or k == "quotaSnapshot.B1" or k == "quotaSnapshot.G1"
+		or k == "quotaSnapshot.opencode")
 end
 manual()
 finish("codex", good())
 finish("agy", { error = "cancelled" })
 finish("remote", good("B1"))
-assert(bar.title == "额度 ⚠" and menu()[5].title:find("查询已取消"))
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75 },
+	{ kind = "weekly", remaining = 60 },
+	{ kind = "monthly", remaining = 40 },
+} })
+assert(bar.title == "额度 ⚠" and menu()[6].title:find("查询已取消"))
 tick(30)
 finish("agy", good("G1"))
 assert(bar.title == "额度" and not saved["quotaRetry.agy"])
@@ -243,19 +283,22 @@ assert(bar.title == "额度" and not saved["quotaRetry.agy"])
 manual()
 finish("codex", good())
 finish("remote", good())
+finish("opencode", { error = "PRIVATE" })
 finish("agy", "PRIVATE")
 assert(bar.tip:find("格式异常") and not bar.tip:find("PRIVATE"))
+assert(menu()[5].title:find("查询失败（缓存） · 本机", 1, true))
 for _, delay in ipairs({ 30, 60, 120, 240 }) do
 	tick(delay)
 	finish("agy", { error = "PRIVATE" })
+	finish("opencode", { error = "rpc" })
 end
-assert(saved["quotaRetry.agy"].hold and bar.tip:find("暂停") and #logs > 5)
+assert(saved["quotaRetry.agy"].hold and saved["quotaRetry.opencode"].hold and bar.tip:find("暂停") and #logs > 5)
 manual()
 success()
 manual()
 local late = callbacks[running.codex.serial]
 tick(50)
-assert(terminated == 1 and bar.tip:find("读取超时"))
+assert(terminated == 2 and bar.tip:find("读取超时"))
 finish("agy", { windows = { { kind = "weekly", remaining = 110 } } })
 finish("remote", nil, 1)
 assert(bar.tip:find("格式异常") and bar.tip:find("异常退出"))
@@ -266,7 +309,7 @@ success()
 manual()
 late = callbacks[running.remote.serial]
 shutdown()
-assert(terminated == 4)
+assert(terminated == 6)
 late(0, good())
 assert(not next(timers))
 for _, failure in ipairs({ "new", "start" }) do
@@ -287,14 +330,14 @@ manual()
 finish("codex", good())
 fail = "cleanup"
 shutdown()
-assert(terminated == 6)
+assert(terminated == 9)
 fail, saved = nil, {}
 for _ = 1, 50 do
 	quota.init()
 	success()
 	shutdown()
 end
-assert(created > 150 and cleared == created)
+assert(created > 200 and cleared == created)
 
 -- AGY main rows and low-quota alerts only summarize Gemini groups.
 fail, saved = nil, {}
@@ -306,6 +349,11 @@ finish("agy", { account = "G1", windows = {
 	{ kind = "weekly", remaining = 0, group = "third" },
 } })
 finish("remote", { windows = { { kind = "weekly", remaining = 0, group = "third" } } })
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 75 },
+	{ kind = "weekly", remaining = 60 },
+	{ kind = "monthly", remaining = 40 },
+} })
 assert(bar.title == "额度", "Claude / GPT low quota must not trigger !")
 local rows = menu()
 assert(rows[4].title:find("G1（本机）") and rows[4].title:find("5h 86% / 周 85%", 1, true))
@@ -314,12 +362,13 @@ for _, item in ipairs(rows[4].menu) do
 	if item.title:find("Claude / GPT · 每周 · 剩余 0%", 1, true) then seen_third = true end
 end
 assert(seen_third, "submenu must keep Claude / GPT details")
-assert(rows[5].title:find("5h — / 周 —", 1, true), "AGY without Gemini windows must not fall back")
+assert(rows[6].title:find("5h — / 周 —", 1, true), "AGY without Gemini windows must not fall back")
 
 manual()
 finish("codex", { windows = { { kind = "weekly", remaining = 5 } } })
 finish("agy", good("G1"))
 finish("remote", good("B1"))
+finish("opencode", { windows = { { kind = "monthly", remaining = 40 } } })
 assert(bar.title == "额度!", "Codex low quota still triggers !")
 
 manual()
@@ -330,6 +379,7 @@ finish("agy", { account = "G1", windows = {
 	{ kind = "weekly", remaining = 100, group = "third" },
 } })
 finish("remote", { windows = { { kind = "weekly", remaining = 100, group = "gemini" } } })
+finish("opencode", { windows = { { kind = "monthly", remaining = 40 } } })
 assert(bar.title == "额度!", "Gemini low quota still triggers !")
 
 manual()
@@ -339,6 +389,7 @@ finish("agy", { account = "G1", windows = {
 	{ kind = "weekly", remaining = 0, group = "third" },
 } })
 finish("remote", { windows = { { kind = "weekly", remaining = 100, group = "gemini" } } })
+finish("opencode", { windows = { { kind = "monthly", remaining = 40 } } })
 assert(bar.title == "额度", "missing Gemini weekly must not use Claude / GPT")
 rows = menu()
 assert(rows[4].title:find("5h 86% / 周 —", 1, true) and not rows[4].title:find("0%", 1, true))
@@ -349,17 +400,71 @@ end
 assert(seen_third)
 shutdown()
 
--- Cached low Gemini snapshots remain informative without alerting.
+-- Cached low Gemini/OpenCode snapshots remain informative without alerting (even past staleAfter).
 fail, saved = nil, {}
-saved["quotaSnapshot.G1"] = { source = "agy", checkedAt = now, windows = {
+saved["quotaSnapshot.G1"] = { source = "agy", checkedAt = now - 2000, windows = {
 	{ kind = "session", remaining = 1, group = "Gemini" },
 	{ kind = "weekly", remaining = 0, group = "Gemini Models" },
 	{ kind = "weekly", remaining = 100, group = "third" },
 } }
+saved["quotaSnapshot.opencode"] = { source = "opencode", checkedAt = now - 2000, windows = {
+	{ kind = "session", remaining = 2 },
+	{ kind = "weekly", remaining = 10 },
+	{ kind = "monthly", remaining = 50 },
+} }
 quota.init()
 rows = menu()
 assert(rows[4].title:find("5h 1% / 周 0%", 1, true) and rows[4].title:find("缓存", 1, true))
-assert(bar.title == "额度", "cached low Gemini must not trigger ! or ⚠")
+assert(rows[5].title:find("5h 2% / 周 10% / 月 50%", 1, true) and rows[5].title:find("缓存", 1, true))
+assert(bar.title == "额度", "cached low Gemini or OpenCode must not trigger ! or ⚠")
+shutdown()
+
+-- Restart with saved OpenCode snapshot and persisted error uses snapshot time (never "暂无") and warns.
+fail, saved = nil, {}
+local savedAt = now - 3600
+saved["quotaSnapshot.opencode"] = { source = "opencode", checkedAt = savedAt, windows = {
+	{ kind = "session", remaining = 80 },
+	{ kind = "weekly", remaining = 55 },
+	{ kind = "monthly", remaining = 35 },
+} }
+saved["quotaRetry.opencode"] = { failures = 1, refusals = 1, error = "denied", hold = true, nextAt = now + 30 }
+quota.init()
+finish("codex", { windows = { { kind = "weekly", remaining = 50 } } })
+finish("agy", good("G1"))
+finish("remote", good("B1"))
+rows = menu()
+assert(bar.title == "额度 ⚠", "persisted OpenCode failure must warn")
+local expectedTime = os.date("%m-%d %H:%M:%S", savedAt)
+local ocSubmenu = rows[5].menu
+local ocLast = ocSubmenu[#ocSubmenu].title
+assert(ocLast:find(expectedTime, 1, true) and not ocLast:find("暂无", 1, true), "submenu must use snapshot timestamp")
+assert(not bar.tip:match("OpenCode Go[^\n]*暂无"), "tooltip must use snapshot timestamp")
+assert(rows[2].title:find("未登录（暂无缓存）", 1, true), "OpenCode failure must not mark AGY uncertain")
+shutdown()
+
+-- OpenCode Go entitlement/no-cache failure holds without corrupting AGY confirmation.
+fail, saved = nil, {}
+quota.init()
+finish("codex", { windows = { { kind = "weekly", remaining = 50 } } })
+finish("agy", good("G1"))
+finish("remote", good("B1"))
+finish("opencode", { error = "entitlement" })
+rows = menu()
+assert(saved["quotaRetry.opencode"].hold and not saved["quotaSnapshot.opencode"])
+assert(rows[5].title:find("未订阅 OpenCode Go", 1, true))
+assert(rows[2].title:find("未登录（暂无缓存）", 1, true), "OpenCode failure must not mark AGY uncertain")
+assert(bar.title == "额度 ⚠")
+manual()
+finish("codex", { windows = { { kind = "weekly", remaining = 50 } } })
+finish("agy", good("G1"))
+finish("remote", good("B1"))
+finish("opencode", { windows = {
+	{ kind = "session", remaining = 10 },
+	{ kind = "weekly", remaining = 55 },
+	{ kind = "monthly", remaining = 35 },
+} })
+assert(bar.title == "额度!", "live OpenCode low quota triggers !")
+assert(not saved["quotaRetry.opencode"] and saved["quotaSnapshot.opencode"].source == "opencode")
 shutdown()
 
 -- Remote probing is disabled by default until QUOTA_REMOTE_HOST is configured.
@@ -369,7 +474,7 @@ package.loaded.quota_menubar = nil
 quota = require("quota_menubar")
 local before = created
 quota.init()
-assert(created == before + 2 and not running.remote)
+assert(created == before + 3 and not running.remote)
 assert(bar.tip:find("本机 Codex", 1, true) and bar.tip:find("本机 AGY", 1, true))
 assert(not bar.tip:find("Remote Host", 1, true))
 for _, row in ipairs(menu()) do

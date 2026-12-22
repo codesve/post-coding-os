@@ -4,6 +4,7 @@ local refreshInterval = 900
 local staleAfter = 1020
 local accounts = { "A1", "B1", "G1" }
 local sources = { agy = "本机", remote = "Remote Host" }
+local opencodeCacheKey = "quotaSnapshot.opencode"
 local function remoteEnabled()
 	local host = os.getenv and os.getenv("QUOTA_REMOTE_HOST") or ""
 	return type(host) == "string" and host:match("%S") ~= nil
@@ -27,6 +28,9 @@ local links = {
 		{ "Gemini API 用量", "https://aistudio.google.com/usage" },
 		{ "Gemini API 限额", "https://aistudio.google.com/rate-limit?timeRange=last-28-days" },
 		{ "API Keys", "https://aistudio.google.com/apikey" },
+	} },
+	{ label = "OpenCode Go", links = {
+		{ "订阅与用量", "https://opencode.ai/console/go" },
 	} },
 }
 
@@ -54,7 +58,9 @@ local function summary(record)
 		end
 	end
 	if minimum.session or minimum.weekly then
-		return "5h " .. percent(minimum.session) .. " / 周 " .. percent(minimum.weekly)
+		local text = "5h " .. percent(minimum.session) .. " / 周 " .. percent(minimum.weekly)
+		if minimum.monthly then text = text .. " / 月 " .. percent(minimum.monthly) end
+		return text
 	end
 	if minimum.monthly then return "月 " .. percent(minimum.monthly) end
 	if agy(record) and #(record.windows or {}) > 0 then return "5h — / 周 —" end
@@ -68,6 +74,7 @@ local errors = {
 	rpc = "额度请求失败", usage = "AGY 查询失败", schema = "额度数据格式异常",
 	ssh = "SSH 连接失败", ssh_auth = "SSH 认证失败", denied = "登录失效或请求被拒绝",
 	busy = "同一目录已有查询", version = "需要 AGY 1.5.30 或更新版本", changed = "查询期间账号变化",
+	entitlement = "未订阅 OpenCode Go",
 }
 local kinds = { session = "5 小时", weekly = "每周", monthly = "每月" }
 local groups = { gemini = "Gemini · ", third = "Claude / GPT · " }
@@ -101,6 +108,12 @@ local function snapshot(source, result)
 	return { source = source, checkedAt = result.checkedAt, windows = windows }
 end
 
+local function cacheable(saved, source)
+	return type(saved) == "table" and saved.source == source and valid(saved)
+		and type(saved.checkedAt) == "number" and math.tointeger(saved.checkedAt)
+		and saved.checkedAt > 0 and saved.checkedAt <= os.time()
+end
+
 local function loadSnapshots()
 	local cache = {}
 	for alias, key in pairs(cacheKeys) do
@@ -111,6 +124,8 @@ local function loadSnapshots()
 			cache[alias] = snapshot(saved.source, saved)
 		end
 	end
+	local saved = hs.settings.get(opencodeCacheKey)
+	if cacheable(saved, "opencode") then cache.opencode = snapshot("opencode", saved) end
 	return cache
 end
 
@@ -119,11 +134,11 @@ local function problem(r)
 	if r.checkedAt and os.time() - r.checkedAt >= staleAfter then return "数据已过期" end
 end
 
-local function status(r)
+local function status(r, checkedAt)
 	local reason = problem(r)
 	local nextRead = r.running and "正在读取" or r.hold and "暂停自动重试，点立即刷新恢复"
 		or (reason and "下次重试 " or "下次刷新 ") .. timestamp(r.nextAt)
-	return (reason and reason .. " · " or "") .. "上次成功 " .. timestamp(r.checkedAt) .. " · " .. nextRead
+	return (reason and reason .. " · " or "") .. "上次成功 " .. timestamp(checkedAt or r.checkedAt) .. " · " .. nextRead
 end
 
 local function stopTimer(r)
@@ -149,7 +164,8 @@ local function complete(r, result)
 	else
 		-- A failed query cannot attest the current account.
 		r.account, r.windows = nil, nil
-		r.hold = r.refusals > 0 or r.error == "ssh_auth" or r.error == "version" or r.failures >= 5
+		r.hold = r.refusals > 0 or r.error == "ssh_auth" or r.error == "version"
+			or r.error == "entitlement" or r.failures >= 5
 	end
 	r.nextAt = os.time() + math.min(900, 30 * 2^(r.failures - 1))
 	hs.settings.set(r.key, { failures = r.failures, refusals = r.refusals,
@@ -187,6 +203,25 @@ local function cachedRow(alias, saved, uncertain)
 	return { title = label .. summary(saved) .. " · " .. state .. "（缓存） · " .. source, menu = items }
 end
 
+local function opencodeCachedRow(r, saved)
+	local state = r.error == "denied" and "未登录"
+		or r.error == "entitlement" and "未订阅"
+		or r.error and "查询失败" or "登录待确认"
+	local items = details(saved)
+	if r.error then
+		items[#items + 1] = info("本机 · " .. status(r, r.checkedAt or saved.checkedAt))
+	else
+		items[#items + 1] = info("本机 · 上次成功 " .. os.date("%Y-%m-%d %H:%M:%S", saved.checkedAt))
+	end
+	return { title = r.label .. " · " .. summary(saved) .. " · " .. state .. "（缓存） · 本机", menu = items }
+end
+
+local function opencodeRow(r, saved)
+	if r.windows and r.checkedAt and not r.error then return liveRow(r) end
+	if saved then return opencodeCachedRow(r, saved) end
+	return liveRow(r)
+end
+
 function M.init()
 	if M.menubar then return end
 	local menubar = hs.menubar.new()
@@ -194,6 +229,7 @@ function M.init()
 	M.menubar = menubar
 	local stopped = false
 	local cache, sequence = loadSnapshots(), 0
+	local opencode = { id = "opencode", label = "OpenCode Go" }
 	local records = {
 		{ id = "codex", label = "本机 Codex" },
 		{ id = "agy", label = "本机 AGY" },
@@ -201,6 +237,7 @@ function M.init()
 	if remoteEnabled() then
 		records[#records + 1] = { id = "remote", label = "Remote Host AGY" }
 	end
+	records[#records + 1] = opencode
 
 	local function update()
 		if stopped then return end
@@ -217,7 +254,9 @@ function M.init()
 		local lowest, warning, lines = 100, false, {}
 		for _, r in ipairs(records) do
 			local alias = r.account and (" " .. r.account) or ""
-			lines[#lines + 1] = r.label .. alias .. " · " .. status(r)
+			local displayCheckedAt = r.id == "opencode" and not r.checkedAt
+				and cache.opencode and cache.opencode.checkedAt or nil
+			lines[#lines + 1] = r.label .. alias .. " · " .. status(r, displayCheckedAt)
 			if problem(r) then
 				warning = true
 				if not r.error and not r.warned then
@@ -263,7 +302,15 @@ function M.init()
 			if stopped then return end
 			r.warned = nil
 			complete(r, result)
-			if r.account then
+			if r.id == "opencode" then
+				if r.windows then
+					local saved = snapshot(r.id, r)
+					cache.opencode = saved
+					if not pcall(hs.settings.set, opencodeCacheKey, saved) then
+						print("[quota] OpenCode Go 快照保存失败")
+					end
+				end
+			elseif r.account then
 				sequence = sequence + 1
 				r.sequence = sequence
 				local saved = snapshot(r.id, r)
@@ -293,6 +340,7 @@ function M.init()
 			local r = active[alias]
 			rows[#rows + 1] = r and liveRow(r) or cachedRow(alias, cache[alias], uncertain)
 		end
+		rows[#rows + 1] = opencodeRow(opencode, cache.opencode)
 		for _, r in ipairs(records) do
 			refreshing = refreshing or r.running
 			if sources[r.id] and not r.account then

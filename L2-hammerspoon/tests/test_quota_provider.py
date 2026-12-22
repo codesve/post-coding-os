@@ -1,15 +1,21 @@
 """Offline fixtures. No installed provider or SSH is invoked."""
+import base64
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
+import urllib.error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hammerspoon"))
 import quota_provider as q
@@ -354,6 +360,269 @@ else:
                 with self.assertRaisesRegex(q.Failure, "^timeout$"):
                     q.agy_command(True, ["usage", "--output-format", "json"], q.USAGE_TIMEOUT)
                 self.assertIn("timeout -k 3s 30s agy usage", child.call_args.args[0][-1])
+
+    @staticmethod
+    def opencode_payload(rolling=25, weekly=40, monthly=60, weekly_status="ok"):
+        return {"usage": {
+            "rolling": {"status": "ok", "percent": rolling, "resetsAt": "2026-06-01T10:00:00.000Z"},
+            "weekly": {"status": weekly_status, "percent": weekly, "resetsAt": "2026-06-08T00:00:00.000Z"},
+            "monthly": {"status": "ok", "percent": monthly, "resetsAt": "2026-07-01T00:00:00.000Z"},
+        }}
+
+    def test_opencode_parse_and_schema(self):
+        parsed = q.parse_opencode(self.opencode_payload(rolling=25, weekly=100, monthly=0, weekly_status="rate-limited"))
+        self.assertEqual(parsed, {"windows": [
+            {"kind": "session", "remaining": 75, "reset": 1780308000},
+            {"kind": "weekly", "remaining": 0, "reset": 1780876800},
+            {"kind": "monthly", "remaining": 100, "reset": 1782864000},
+        ]})
+        rate_limited_partial = q.parse_opencode(
+            self.opencode_payload(rolling=10, weekly=40, monthly=50, weekly_status="rate-limited"))
+        self.assertEqual([w["remaining"] for w in rate_limited_partial["windows"]], [90, 0, 50])
+        for bad in (
+            {},
+            {"usage": {}},
+            {"usage": {**self.opencode_payload()["usage"], "rolling": {
+                "status": "unknown", "percent": 1, "resetsAt": "2026-06-01T10:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "weekly": {
+                "status": "ok", "percent": 101, "resetsAt": "2026-06-08T00:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "weekly": {
+                "status": "ok", "percent": 10.5, "resetsAt": "2026-06-08T00:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "monthly": {
+                "status": "ok", "percent": True, "resetsAt": "2026-07-01T00:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "monthly": {
+                "status": "ok", "percent": False, "resetsAt": "2026-07-01T00:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "monthly": {
+                "status": "ok", "percent": -1, "resetsAt": "2026-07-01T00:00:00.000Z"}}},
+            {"usage": {**self.opencode_payload()["usage"], "monthly": {
+                "status": "ok", "percent": 10, "resetsAt": "bad"}}},
+        ):
+            with patch.object(q, "opencode_key", return_value="FIXTURE_KEY"), \
+                    patch.object(q, "opencode_usage", side_effect=lambda _: q.parse_opencode(bad)):
+                self.assertEqual(q.collect("opencode"), {"error": "schema"})
+
+    def test_opencode_provider_key(self):
+        self.assertEqual(
+            q.opencode_provider_key({"providers": [
+                {"id": "other", "key": "IGNORED"},
+                {"id": "opencode-go", "key": "KEY_TOP"},
+            ]}),
+            "KEY_TOP",
+        )
+        self.assertEqual(
+            q.opencode_provider_key({"providers": [
+                {"id": "opencode-go", "options": {"apiKey": "KEY_OPT"}},
+            ]}),
+            "KEY_OPT",
+        )
+        for bad in (
+            {"providers": []},
+            {"providers": [{"id": "opencode-go", "key": ""}]},
+            {"providers": [{"id": "opencode-go", "key": "bad key"}]},
+        ):
+            with self.assertRaisesRegex(q.Failure, "^denied$"):
+                q.opencode_provider_key(bad)
+        for bad_schema in ({}, {"all": []}):
+            with self.assertRaisesRegex(q.Failure, "^schema$"):
+                q.opencode_provider_key(bad_schema)
+
+    def test_opencode_local_key_auth_and_large_payload(self):
+        fixture_value = "SYNTHETIC_KEY_VALUE"
+        body = json.dumps({
+            "providers": [{
+                "id": "opencode-go",
+                "key": fixture_value,
+                "padding": "x" * (128 * 1024),
+            }],
+            "default": {},
+        }).encode()
+        seen_requests = []
+        auth_holder = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                auth_header = self.headers.get("Authorization")
+                expected = auth_holder.get("expected")
+                matched = bool(expected) and auth_header == expected
+                seen_requests.append((self.path, matched))
+                if not matched:
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if self.path == "/global/health":
+                    out = b'{"healthy": true}'
+                elif self.path == "/config/providers":
+                    out = body
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer((q.LOOPBACK, 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        self.fake("time.sleep(15)", "opencode")
+
+        real_child = q.child
+
+        def capturing_child(argv, rpc=False, quiet=False, env=None):
+            username = (env or {}).get("OPENCODE_SERVER_USERNAME", "")
+            pw = (env or {}).get("OPENCODE_SERVER_PASSWORD", "")
+            self.assertEqual(username, "opencode")
+            self.assertGreaterEqual(len(pw), 32)
+            self.assertNotIn(pw, " ".join(str(part) for part in argv))
+            auth_holder["expected"] = "Basic " + base64.b64encode(
+                f"{username}:{pw}".encode("utf-8")
+            ).decode("ascii")
+            return real_child(argv, rpc=rpc, quiet=quiet, env=env)
+
+        with patch.dict(os.environ, {"OPENCODE_API_KEY": ""}), \
+                patch.object(q, "free_port", return_value=port), \
+                patch.object(q, "child", side_effect=capturing_child):
+            self.assertEqual(q.opencode_key(), fixture_value)
+        self.assertEqual(seen_requests, [
+            ("/global/health", True),
+            ("/config/providers", True),
+        ])
+        # Unauthenticated request to the same server must be rejected.
+        with self.assertRaisesRegex(q.Failure, "^exit$"):
+            q.local_json(f"http://{q.LOOPBACK}:{port}/config/providers", 5, "exit", q.OPENCODE_PROVIDER_MAX_BYTES)
+        # Oversized payload still fails with schema.
+        with patch.dict(os.environ, {"OPENCODE_API_KEY": ""}), \
+                patch.object(q, "free_port", return_value=port), \
+                patch.object(q, "child", side_effect=capturing_child), \
+                patch.object(q, "OPENCODE_PROVIDER_MAX_BYTES", 65536):
+            self.assertEqual(q.collect("opencode"), {"error": "schema"})
+
+    def test_opencode_rejects_cross_origin_redirects(self):
+        target_hits = []
+
+        class TargetHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                target_hits.append((self.path, self.headers.get("Authorization")))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *_):
+                pass
+
+        target = HTTPServer((q.LOOPBACK, 0), TargetHandler)
+        target_url = f"http://{q.LOOPBACK}:{target.server_address[1]}/leak"
+        threading.Thread(target=target.serve_forever, daemon=True).start()
+        self.addCleanup(target.shutdown)
+        self.addCleanup(target.server_close)
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", target_url)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        redirector = HTTPServer((q.LOOPBACK, 0), RedirectHandler)
+        redirect_url = f"http://{q.LOOPBACK}:{redirector.server_address[1]}/start"
+        threading.Thread(target=redirector.serve_forever, daemon=True).start()
+        self.addCleanup(redirector.shutdown)
+        self.addCleanup(redirector.server_close)
+
+        with self.assertRaisesRegex(q.Failure, "^rpc$"):
+            q.local_json(redirect_url, 5, "exit", headers={"Authorization": "Basic ZHVtbXk="})
+        with patch.object(q, "OPENCODE_USAGE_URL", redirect_url):
+            with self.assertRaisesRegex(q.Failure, "^rpc$"):
+                q.opencode_usage("FIXTURE_BEARER")
+        self.assertEqual(target_hits, [])
+
+    def test_opencode_cancel_during_cleanup_skips_remote_usage(self):
+        self.fake("time.sleep(15)", "opencode")
+        real_drain = q.drain
+        drain_failed = []
+
+        def cancel_in_drain(proc, failed, cancelled=None):
+            drain_failed.append(failed)
+            os.kill(os.getpid(), signal.SIGTERM)
+            return real_drain(proc, failed, cancelled)
+
+        with patch.dict(os.environ, {"OPENCODE_API_KEY": ""}), \
+                patch.object(q, "wait_opencode", return_value=None), \
+                patch.object(q, "local_json", return_value={"providers": [{"id": "opencode-go", "key": "FIXTURE"}]}), \
+                patch.object(q, "drain", side_effect=cancel_in_drain), \
+                patch.object(q, "opencode_usage") as mock_usage:
+            self.assertEqual(q.collect("opencode"), {"error": "cancelled"})
+            self.assertEqual(drain_failed, [False])
+            mock_usage.assert_not_called()
+
+    def test_opencode_env_key_and_usage_errors_redact_marker(self):
+        fixture_value = "PRIVATE_OPENCODE_MARKER"
+
+        class FakeResp:
+            def __init__(self, payload, status=200):
+                self.status = status
+                self._payload = payload
+
+            def read(self, n=-1):
+                return self._payload if n < 0 else self._payload[:n]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        def http_err(code):
+            return urllib.error.HTTPError(
+                q.OPENCODE_USAGE_URL, code, fixture_value, {}, io.BytesIO(fixture_value.encode()))
+
+        with patch.dict(os.environ, {"OPENCODE_API_KEY": fixture_value}):
+            with patch.object(q.REMOTE_OPENER, "open",
+                              return_value=FakeResp(json.dumps(self.opencode_payload()).encode())) as mock_open:
+                res = q.collect("opencode")
+                self.assertEqual([w["remaining"] for w in res["windows"]], [75, 60, 40])
+                self.assertNotIn(fixture_value, json.dumps(res))
+                req = mock_open.call_args.args[0]
+                self.assertEqual(req.full_url, q.OPENCODE_USAGE_URL)
+                self.assertEqual(req.get_header("Authorization"), "Bearer " + fixture_value)
+
+            for side_effect, expected in (
+                (http_err(401), "denied"),
+                (http_err(403), "entitlement"),
+                (http_err(429), "rpc"),
+                (http_err(503), "rpc"),
+                (q.Failure("rpc"), "rpc"),
+                (socket.timeout(fixture_value), "rpc_timeout"),
+                (urllib.error.URLError(socket.timeout(fixture_value)), "rpc_timeout"),
+                (urllib.error.URLError(fixture_value), "exit"),
+                (OSError(fixture_value), "exit"),
+            ):
+                with patch.object(q.REMOTE_OPENER, "open", side_effect=side_effect):
+                    res = q.collect("opencode")
+                    self.assertEqual(res, {"error": expected})
+                    self.assertNotIn(fixture_value, json.dumps(res))
+
+            for payload in (
+                b"not-json " + fixture_value.encode(),
+                b"x" * 262145,
+            ):
+                with patch.object(q.REMOTE_OPENER, "open", return_value=FakeResp(payload)):
+                    res = q.collect("opencode")
+                    self.assertEqual(res, {"error": "schema"})
+                    self.assertNotIn(fixture_value, json.dumps(res))
+
+        with patch.dict(os.environ, {"OPENCODE_API_KEY": "bad key"}):
+            self.assertEqual(q.collect("opencode"), {"error": "denied"})
 
 
 if __name__ == "__main__":
