@@ -32,7 +32,7 @@ end
 local M = {}
 local jobs = {}
 local python = "/usr/bin/python3"
-local deadlines = { codex = 50, agy = 55, remote = 110 }
+local deadlines = { codex = 50, agy = 55, remote = 110, opencode = 45 }
 
 local function finish(token, reason, code, stdout)
 	local job = jobs[token]

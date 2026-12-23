@@ -37,7 +37,7 @@ L2 supports **23 window actions**. L1 maps 22 of them to `Tab + W` and binds `cl
 
 ![Six desktop tools for AI quota, Orca bots, input sources, keyboard cleaning, desktop toggles and system events](assets/04-utilities-en.png)
 
-- **Menu-bar AI quota.** The `quota_*` modules and `quota_provider.py` query local Codex and local AGY through structured CLI output, cache per-account AGY snapshots, and flag stale or failing sources in the menu bar. Remote AGY probing is opt-in and off by default: set `QUOTA_REMOTE_HOST` to an explicit SSH host alias before starting Hammerspoon to add the `Remote Host` source.
+- **Menu-bar AI quota.** The `quota_*` modules and `quota_provider.py` query local Codex, local AGY and OpenCode Go through structured CLI and API output, cache per-account AGY and OpenCode Go snapshots, and flag stale or failing sources in the menu bar. OpenCode Go shows 5-hour, weekly and monthly remaining percentages through the official `/inference/go/v1/usage` endpoint, reading credentials only in memory from `OPENCODE_API_KEY` or a temporary local `opencode serve` with a one-time random Basic Auth password; credentials are never printed or persisted. Remote AGY probing is opt-in and off by default: set `QUOTA_REMOTE_HOST` to an explicit SSH host alias before starting Hammerspoon to add the `Remote Host` source.
 - **Orca bot switcher.** With Orca in front, `Cmd+1` through `Cmd+9` select the corresponding visible bot. Other apps keep their own shortcuts.
 - **Per-app input source.** When L2 focuses an app, WeChat, Lark and QQ keep their current input source. Other apps switch to English.
 - **Keyboard cleaning.** Press `Tab + H + C` to lock the keyboard while you wipe the keys. Press `Esc + Space + Return` together to unlock, restore the Default Karabiner profile and reopen Mouseless.
@@ -99,15 +99,15 @@ L2 contains **13 Lua modules**, one Python provider helper, and two shortcut dat
 | [`hammerspoon/lark.lua`](hammerspoon/lark.lua) | Moves Lark Meetings floating windows to the next display |
 | [`hammerspoon/orca_bots.lua`](hammerspoon/orca_bots.lua) | Enables `Command+1`–`9` bot switching only while Orca is frontmost, with AXPress and pointer-click fallback |
 | [`hammerspoon/watchers.lua`](hammerspoon/watchers.lua) | Screen and battery watchers plus asynchronous profile sync scripts (`HAMMERSPOON_SYNC_DIR`, default `configdir/sync`) with coalescing and timeout cleanup |
-| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | Menu bar quota summary with fixed AGY account slots, per-account cached snapshots, Gemini-only summaries and alerts, opt-in remote probing, retry backoff, stale-data handling, scheduled refresh, and public quota links |
-| [`hammerspoon/quota_tasks.lua`](hammerspoon/quota_tasks.lua) | `hs.task` runner for `quota_provider.py` with per-source deadlines, cancellation, and native callback cleanup |
-| [`hammerspoon/quota_provider.py`](hammerspoon/quota_provider.py) | One-shot provider for the Codex app-server and local AGY JSON commands, plus opt-in remote AGY over SSH when `QUOTA_REMOTE_HOST` is set; emits normalized windows and generic account aliases only |
+| [`hammerspoon/quota_menubar.lua`](hammerspoon/quota_menubar.lua) | Menu bar quota summary with fixed AGY account slots, per-account cached snapshots, OpenCode Go 5-hour/weekly/monthly summaries and cache, Gemini-only AGY summaries and alerts, opt-in remote probing, retry backoff, stale-data handling, scheduled refresh, and public quota links |
+| [`hammerspoon/quota_tasks.lua`](hammerspoon/quota_tasks.lua) | `hs.task` runner for `quota_provider.py` with per-source deadlines (including OpenCode Go), cancellation, and native callback cleanup |
+| [`hammerspoon/quota_provider.py`](hammerspoon/quota_provider.py) | One-shot provider for the Codex app-server, local AGY JSON commands and OpenCode Go usage API (credentials read in memory only, redirects rejected), plus opt-in remote AGY over SSH when `QUOTA_REMOTE_HOST` is set; emits normalized windows, generic account aliases and error codes only |
 | [`hammerspoon/shortcuts/chrome.json`](hammerspoon/shortcuts/chrome.json) | Generic Chrome shortcut catalogue used by `app_shortcuts.lua` |
 | [`hammerspoon/shortcuts/obsidian.json`](hammerspoon/shortcuts/obsidian.json) | Generic Obsidian shortcut catalogue used by `app_shortcuts.lua` |
 
 ## Offline tests and verification
 
-The archive ships **6 Lua test files** with a mocked Hammerspoon runtime and **1 Python provider test module** with 18 offline `unittest` cases. Lua tests run with plain `lua`; Python provider tests use local fixture processes and temporary directories without invoking installed CLIs or SSH. Neither requires the Hammerspoon app or any private paths:
+The archive ships **6 Lua test files** with a mocked Hammerspoon runtime and **1 Python provider test module** with 24 offline `unittest` cases. Lua tests run with plain `lua`; Python provider tests use local fixture processes and temporary directories without invoking installed CLIs or SSH. Neither requires the Hammerspoon app or any private paths:
 
 | Test file | Cases | Coverage |
 | --- | --- | --- |
@@ -116,16 +116,16 @@ The archive ships **6 Lua test files** with a mocked Hammerspoon runtime and **1
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 9 named cases | Source parsing, escaped pipes, aliases, legacy-entry exclusion, missing sources, action dispatch |
 | [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 15 named cases | Watcher gating, row reordering, AXPress, pointer fallback, stale callbacks, hit testing, pre-delivery overlay and focus rechecks, failed down-post recovery |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 named cases | Watcher/task coalescing, sync directory env handling, timeout cleanup, reload safety, keyboard-cleaner recovery, Orca hotkey lifecycle |
-| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 end-to-end scenario | Fixed AGY account slots, per-account snapshots and caches, Gemini-only summaries and alerts, retry backoff and hold, stale fallback, task deadlines, reload cleanup, GC |
-| [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 18 named cases | Codex app-server stdio/RPC, AGY JSON parsing, alias redaction, opt-in SSH errors, unknown identity rejection, fractional reset timestamps, process-group reaping, cancellation |
+| [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 end-to-end scenario | Fixed AGY account slots, per-account and OpenCode Go snapshots and caches, Gemini-only AGY summaries and alerts, OpenCode Go degradation and hold, retry backoff, stale fallback, task deadlines, reload cleanup, GC |
+| [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 24 named cases | Codex app-server stdio/RPC, AGY JSON parsing, alias redaction, opt-in SSH errors, OpenCode Go parsing/schema, local Basic Auth, redirect rejection, redacted usage errors, unknown identity rejection, fractional reset timestamps, process-group reaping, cancellation |
 
-That is **62 named Lua cases plus 1 end-to-end Lua scenario = 63 Lua checks**, and **18 Python provider cases = 81 passing checks** in total. `verify.sh` runs `luac -p` on every Lua module and test, checks Python syntax and runs the Python provider tests, runs all 6 Lua test files, checks the 8 PNG assets (dimensions, chunk CRCs, no text metadata), resolves README image references, and runs a generic privacy scan over Lua, Python and documentation files with optional external denylist injection.
+That is **62 named Lua cases plus 1 end-to-end Lua scenario = 63 Lua checks**, and **24 Python provider cases = 87 passing checks** in total. `verify.sh` runs `luac -p` on every Lua module and test, checks Python syntax and runs the Python provider tests, runs all 6 Lua test files, checks the 8 PNG assets (dimensions, chunk CRCs, no text metadata), resolves README image references, and runs a generic privacy scan over Lua, Python and documentation files with optional external denylist injection.
 
 ## Privacy and scope
 
 The archive is self-contained and contains no credentials, API keys, tokens, private keys, absolute user paths, private repository names, internal hostnames, or personal email addresses. The default privacy scan checks absolute user-home paths, home-relative config/code paths, private key blocks, token-like secrets, email addresses, and IPv4 addresses. Project-specific denylist terms can be supplied at verification time through `L2_PRIVACY_DENYLIST` or `L2_PRIVACY_DENYLIST_FILE`; injected terms are never stored in this repository.
 
-The quota modules use generic account aliases (`A1`, `B1`, `G1`), generic sample handles (`alpha`, `beta`, `gamma`), and a generic `Remote Host` label instead of personal account handles or host labels; the provider emits only normalized windows, aliases, and error codes. The profile sync watcher uses a configurable directory instead of a fixed personal path. The cheatsheet reads optional sources from `configdir/sources/` and never loads executable configuration.
+The quota modules use generic account aliases (`A1`, `B1`, `G1`), generic sample handles (`alpha`, `beta`, `gamma`), and a generic `Remote Host` label instead of personal account handles or host labels; the provider emits only normalized windows, aliases, and error codes. OpenCode Go credentials are read in memory from `OPENCODE_API_KEY` or a private temporary local server password and are never logged, persisted, or echoed in errors. The profile sync watcher uses a configurable directory instead of a fixed personal path. The cheatsheet reads optional sources from `configdir/sources/` and never loads executable configuration.
 
 Retained real application and layout names in the working code, listed explicitly for review:
 
@@ -136,7 +136,7 @@ Retained real application and layout names in the working code, listed explicitl
 
 ## Quick start and verification
 
-Copy the contents of [`hammerspoon/`](hammerspoon/) into your Hammerspoon configuration directory (the directory exposed as `hs.configdir`), then reload Hammerspoon. On load, `init.lua` disables window animation, enables `hs.ipc`, starts the Lua path watcher, loads all modules, and enables display/system sleep assertions through `utils.init()`. Spoon installation is best-effort: when `SpoonInstall` is unavailable, startup continues and logs a skip message. Optional shortcut sources go in `configdir/sources/`, optional JSON/CSV shortcut sets in `configdir/shortcuts/`, and optional profile sync scripts in `configdir/sync/` or the directory named by `HAMMERSPOON_SYNC_DIR`. Remote AGY quota probing is disabled by default; to enable it, set an SSH host alias in `QUOTA_REMOTE_HOST` before launching Hammerspoon (for example with `launchctl setenv QUOTA_REMOTE_HOST my-ssh-alias`), using non-interactive key authentication and verified host keys. `launchctl setenv` only affects newly launched processes, so fully quit and relaunch Hammerspoon after setting it; reloading the Lua configuration alone will not pick it up.
+Copy the contents of [`hammerspoon/`](hammerspoon/) into your Hammerspoon configuration directory (the directory exposed as `hs.configdir`), then reload Hammerspoon. On load, `init.lua` disables window animation, enables `hs.ipc`, starts the Lua path watcher, loads all modules, and enables display/system sleep assertions through `utils.init()`. Spoon installation is best-effort: when `SpoonInstall` is unavailable, startup continues and logs a skip message. Optional shortcut sources go in `configdir/sources/`, optional JSON/CSV shortcut sets in `configdir/shortcuts/`, and optional profile sync scripts in `configdir/sync/` or the directory named by `HAMMERSPOON_SYNC_DIR`. OpenCode Go quota probing works with `OPENCODE_API_KEY` or an installed `opencode` binary (`~/.local/bin/opencode` or `~/.opencode/bin/opencode`). Remote AGY quota probing is disabled by default; to enable it, set an SSH host alias in `QUOTA_REMOTE_HOST` before launching Hammerspoon (for example with `launchctl setenv QUOTA_REMOTE_HOST my-ssh-alias`), using non-interactive key authentication and verified host keys. `launchctl setenv` only affects newly launched processes, so fully quit and relaunch Hammerspoon after setting it; reloading the Lua configuration alone will not pick it up.
 
 Run the test suite and full archive verification from this directory:
 
@@ -184,7 +184,7 @@ L2-hammerspoon/
 │   ├── watchers.lua                   # display, battery, and profile sync watchers
 │   ├── quota_menubar.lua              # quota menu bar summary and account cache
 │   ├── quota_tasks.lua                # quota provider task runner and deadlines
-│   ├── quota_provider.py              # normalized Codex and AGY quota provider
+│   ├── quota_provider.py              # normalized Codex, AGY and OpenCode Go quota provider
 │   └── shortcuts/
 │       ├── chrome.json                # generic Chrome shortcut set
 │       └── obsidian.json              # generic Obsidian shortcut set
@@ -193,7 +193,7 @@ L2-hammerspoon/
     ├── test_dock.lua                  # Dock transition tests
     ├── test_orca_bots.lua             # Orca bot routing tests
     ├── test_quota_menubar.lua         # quota end-to-end scenario
-    ├── test_quota_provider.py         # offline Codex and AGY provider tests
+    ├── test_quota_provider.py         # offline Codex, AGY and OpenCode Go provider tests
     ├── test_task_lifecycle.lua        # watcher, cleaner, and hotkey lifecycle tests
     └── test_window.lua                # window geometry and display tests
 ```

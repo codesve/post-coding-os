@@ -1,14 +1,19 @@
 """One query per invocation. Only normalized windows, aliases and error codes leave here."""
+import base64
 import contextlib
 import datetime
 import fcntl
 import json
 import os
 import re
+import secrets
 import signal
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 BIN = Path.home() / ".local/bin"
@@ -22,6 +27,12 @@ DRAIN = 3
 INIT_TIMEOUT = 30
 RPC_TIMEOUT = 10
 USAGE_TIMEOUT = 30
+OPENCODE_USAGE_URL = "https://opencode.ai/inference/go/v1/usage"
+OPENCODE_USAGE_TIMEOUT = 15
+OPENCODE_SERVER_TIMEOUT = 15
+OPENCODE_PROVIDER_MAX_BYTES = 4 * 1024 * 1024
+OPENCODE_FALLBACK = Path.home() / ".opencode/bin/opencode"
+LOOPBACK = ".".join(("127", "0", "0", "1"))
 ALIASES = {"alpha": "A1", "beta": "B1", "gamma": "G1"}
 
 
@@ -102,7 +113,7 @@ def drain(proc, failed, cancelled=None):
 
 
 @contextlib.contextmanager
-def child(argv, rpc=False):
+def child(argv, rpc=False, quiet=False, env=None):
     # Defer cancellation while Popen establishes the process group and while reaping.
     cancelled = False
 
@@ -115,10 +126,10 @@ def child(argv, rpc=False):
 
     previous = signal.signal(signal.SIGTERM, cancel)
     try:
-        with subprocess.Popen(argv, start_new_session=True, cwd=Path.home(),
+        with subprocess.Popen(argv, start_new_session=True, cwd=Path.home(), env=env,
                               stdin=subprocess.PIPE if rpc else subprocess.DEVNULL,
-                              stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL if rpc else subprocess.PIPE) as proc:
+                              stdout=subprocess.DEVNULL if quiet else subprocess.PIPE,
+                              stderr=subprocess.DEVNULL if rpc or quiet else subprocess.PIPE) as proc:
             failed = True
             try:
                 signal.signal(signal.SIGTERM, interrupt)
@@ -208,6 +219,15 @@ def codex():
         os.close(fd)
 
 
+def parse_time(value):
+    require(isinstance(value, str))
+    # Python 3.9 only accepts 3 or 6 fractional digits. We display whole seconds.
+    value = re.sub(r"(?<=:\d\d)\.\d+(?=Z$|[+-]\d\d:\d\d$)", "", value)
+    timestamp = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    require(timestamp.tzinfo is not None)
+    return int(timestamp.timestamp())
+
+
 def parse_agy(report):
     if report.get("status") != "SUCCESS":
         raise Failure("denied" if denied(json.dumps(report)) else "usage")
@@ -228,14 +248,204 @@ def parse_agy(report):
             require(type(fraction) in (float, int))
             reset = bucket.get("reset_time")
             if reset is not None:
-                # We display whole seconds. Python 3.9 only accepts 3 or 6 fractional digits.
-                reset = re.sub(r"(?<=:\d\d)\.\d+(?=Z$|[+-]\d\d:\d\d$)", "", reset)
-                timestamp = datetime.datetime.fromisoformat(reset.replace("Z", "+00:00"))
-                require(timestamp.tzinfo is not None)
-                reset = int(timestamp.timestamp())
+                reset = parse_time(reset)
             windows.append(window(kind, fraction * 100, reset, label))
     require(windows and len(seen) == 4)
     return windows
+
+
+def parse_opencode(result):
+    require(isinstance(result, dict))
+    usage = result["usage"]
+    require(isinstance(usage, dict))
+    windows = []
+    for source, kind in (("rolling", "session"), ("weekly", "weekly"), ("monthly", "monthly")):
+        meter = usage[source]
+        require(isinstance(meter, dict))
+        meter_status = meter.get("status")
+        require(meter_status in ("ok", "rate-limited"))
+        percent = meter["percent"]
+        require(type(percent) is int and 0 <= percent <= 100)
+        remaining = 0 if meter_status == "rate-limited" else 100 - percent
+        windows.append(window(kind, remaining, parse_time(meter["resetsAt"])))
+    return {"windows": windows}
+
+
+def valid_key(value):
+    return (isinstance(value, str) and 0 < len(value) <= 512
+            and not any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in value))
+
+
+def opencode_binary():
+    for path in (BIN / "opencode", OPENCODE_FALLBACK):
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
+    raise Failure("missing")
+
+
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((LOOPBACK, 0))
+        return sock.getsockname()[1]
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if fp is not None:
+            with contextlib.suppress(Exception):
+                fp.close()
+        raise Failure("rpc")
+
+
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirectHandler())
+REMOTE_OPENER = urllib.request.build_opener(NoRedirectHandler())
+
+
+def local_json(url, timeout, failure, max_bytes=65536, headers=None):
+    request = urllib.request.Request(url, headers=headers or {})
+    try:
+        with LOCAL_OPENER.open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise Failure(failure)
+            raw = response.read(max_bytes + 1)
+    except Failure:
+        raise
+    except (socket.timeout, TimeoutError):
+        raise Failure("timeout")
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError):
+        raise Failure(failure)
+    if len(raw) > max_bytes:
+        raise Failure("schema")
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise Failure("schema")
+
+
+def wait_opencode(proc, port, headers=None):
+    url = f"http://{LOOPBACK}:{port}/global/health"
+    deadline = time.monotonic() + OPENCODE_SERVER_TIMEOUT
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise Failure("exit")
+        request = urllib.request.Request(url, headers=headers or {})
+        try:
+            with LOCAL_OPENER.open(request, timeout=1) as response:
+                if response.status == 200:
+                    data = json.loads(response.read(4096))
+                    if isinstance(data, dict) and data.get("healthy") is True:
+                        return
+        except Failure:
+            raise
+        except Exception:
+            pass
+        time.sleep(0.1)
+    raise Failure("timeout")
+
+
+def stop_server(proc):
+    if proc.poll() is None:
+        signal_group(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+    if proc.poll() is None:
+        signal_group(proc.pid, signal.SIGKILL)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=1)
+    if proc.poll() is None:
+        with contextlib.suppress(OSError):
+            proc.kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=1)
+
+
+def opencode_provider_key(payload):
+    require(isinstance(payload, dict))
+    providers = payload.get("providers")
+    require(isinstance(providers, list))
+    for provider in providers:
+        if not isinstance(provider, dict) or provider.get("id") != "opencode-go":
+            continue
+        key = provider.get("key")
+        if not key and isinstance(provider.get("options"), dict):
+            key = provider["options"].get("apiKey")
+        if valid_key(key):
+            return key
+        raise Failure("denied")
+    raise Failure("denied")
+
+
+def opencode_local_key():
+    binary = opencode_binary()
+    port = free_port()
+    password = secrets.token_urlsafe(32)
+    env = os.environ.copy()
+    env["OPENCODE_SERVER_USERNAME"] = "opencode"
+    env["OPENCODE_SERVER_PASSWORD"] = password
+    token = base64.b64encode(f"opencode:{password}".encode("utf-8")).decode("ascii")
+    headers = {"Authorization": "Basic " + token}
+    argv = [str(binary), "serve", "--pure", "--hostname", LOOPBACK, "--port", str(port)]
+    with child(argv, quiet=True, env=env) as proc:
+        try:
+            wait_opencode(proc, port, headers=headers)
+            payload = local_json(f"http://{LOOPBACK}:{port}/config/providers", 5, "exit",
+                                 OPENCODE_PROVIDER_MAX_BYTES, headers=headers)
+        finally:
+            stop_server(proc)
+    return opencode_provider_key(payload)
+
+
+def opencode_key():
+    env_key = os.environ.get("OPENCODE_API_KEY", "").strip()
+    if env_key:
+        if not valid_key(env_key):
+            raise Failure("denied")
+        return env_key
+    return opencode_local_key()
+
+
+def opencode_usage(token):
+    request = urllib.request.Request(OPENCODE_USAGE_URL, headers={
+        "Authorization": "Bearer " + token,
+        "Accept": "application/json",
+        "User-Agent": "quota-menu/1",
+    })
+    try:
+        with REMOTE_OPENER.open(request, timeout=OPENCODE_USAGE_TIMEOUT) as response:
+            if response.status != 200:
+                raise Failure("rpc")
+            raw = response.read(262145)
+    except Failure:
+        raise
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        with contextlib.suppress(Exception):
+            exc.close()
+        if code == 401:
+            raise Failure("denied")
+        if code == 403:
+            raise Failure("entitlement")
+        raise Failure("rpc")
+    except (socket.timeout, TimeoutError):
+        raise Failure("rpc_timeout")
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, (socket.timeout, TimeoutError)):
+            raise Failure("rpc_timeout")
+        raise Failure("exit")
+    except OSError:
+        raise Failure("exit")
+    if len(raw) > 262144:
+        raise Failure("schema")
+    try:
+        return parse_opencode(json.loads(raw))
+    except ValueError:
+        raise Failure("schema")
+
+
+def opencode():
+    return opencode_usage(opencode_key())
 
 
 def agy_command(remote, args, timeout):
@@ -306,6 +516,8 @@ def collect(source):
             return codex()
         if source in ("agy", "remote"):
             return agy(source == "remote")
+        if source == "opencode":
+            return opencode()
         raise Failure("missing")
     except Failure as exc:
         return {"error": str(exc)}
