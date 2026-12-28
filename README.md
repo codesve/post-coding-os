@@ -22,7 +22,7 @@ The bottom of this stack comes from years of typing code. The top comes from han
 | [L2 · OS control center](L2-hammerspoon/) | Window management, app routing and input switching with Hammerspoon | Live |
 | [L3 · Terminals & sessions](L3-rex-terminal/) | Rex across machines and on mobile | Live |
 | [L4 · Files, configs & Git](L4-neovim-lazygit/) | Small edits in Neovim (LazyVim) and Git operations in Lazygit | Live |
-| L5 · Model routing | Choosing between local and cloud models | Coming soon |
+| [L5 · Compute routing](L5-compute-routing/) | Two-machine local resident inference, four-layer routing, cooldown breaker, layered build caps and reserved Colab | Live |
 | L6 · Agents & voice | Coordinating agents in Orca and listening to briefings | Coming soon |
 
 [MIT license](LICENSE)

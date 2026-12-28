@@ -1,0 +1,136 @@
+version: 1
+
+policy:
+  fail_closed: true
+  max_cloud_retries: 0
+  coding_worker_max_per_bot: 5
+  read_only_research_review_unlimited: true
+  linux_heavy_build_concurrency_max: 2
+  require_cross_family_review: true
+  automations_switched_to_pi_deepseek: 17
+  high_frequency_fallback_when_primary_sleeps: deepseek-cloud
+  high_frequency_fallback_after_failed_rounds: 2
+  ephemeral_builder_shape: e2-standard-4
+  ephemeral_builder_status: deployment-accepted-stop-after-use
+  colab_status: reserved-not-in-production
+  qwen4_batch_status: accepted-not-in-production
+
+routes:
+  - id: local-resident
+    status: active
+    match:
+      privacy: private
+      complexity: low
+      batch: false
+      needs_gpu: false
+      task_kind: private-light-inspection
+    target: local-qwen4
+    model_shape: splash-1.8.0-qwen4-35b-dflash2-loopback
+    cooldown_check: false
+    review: required-field-checks
+    on_two_failures: stop
+    on_host_sleep: stop
+    fallback: stop
+
+  - id: public-high-frequency
+    status: active
+    match:
+      privacy: public
+      complexity: low
+      batch: false
+      needs_gpu: false
+      task_kind: public-high-frequency-cloud-fallback
+    target: pi-deepseek
+    model_shape: pi-opencode-go-deepseek-v4.1-flash-high
+    cooldown_check: true
+    review: tests-and-diff
+    on_two_failures: pi-deepseek
+    on_host_sleep: pi-deepseek
+    fallback: pi-deepseek
+
+  - id: routine-automation
+    status: active
+    match:
+      privacy: public
+      complexity: medium
+      batch: false
+      needs_gpu: false
+      task_kind: routine-automation
+    target: pi-deepseek
+    model_shape: pi-opencode-go-deepseek-v4.1-flash-high
+    cooldown_check: true
+    review: tests-and-diff
+    on_two_failures: agy-gemini-helium-high
+    on_host_sleep: pi-deepseek
+    fallback: agy-gemini-helium-high
+
+  - id: complex-design
+    status: active
+    match:
+      privacy: public
+      complexity: high
+      batch: false
+      needs_gpu: false
+      task_kind: complex-implementation
+    target: codex-astra
+    model_shape: codex-gpt-6.3-astra-high-fast-disabled
+    cooldown_check: true
+    review: cross-family-gpt-gemini
+    on_two_failures: agy-gemini-4-neon-xhigh
+    on_host_sleep: agy-gemini-4-neon-xhigh
+    fallback: agy-gemini-4-neon-xhigh
+
+  - id: cross-family-review
+    status: active
+    match:
+      privacy: public
+      complexity: high
+      batch: false
+      needs_gpu: false
+      task_kind: independent-review
+    target: cross-family-gpt-gemini
+    model_shape: gpt-6.3-astra-xhigh-plus-gemini-4-neon-xhigh
+    cooldown_check: true
+    review: independent-cross-family
+    on_two_failures: agy-claude-opus-5-5-high
+    on_host_sleep: agy-claude-opus-5-5-high
+    fallback: agy-claude-opus-5-5-high
+
+  - id: heavy-build
+    status: active
+    match:
+      privacy: public
+      complexity: high
+      batch: true
+      needs_gpu: false
+      task_kind: heavy-build
+    target: linux-resident-build
+    model_shape: concurrency-cap-2-plus-e2-standard-4-ephemeral-builder
+    cooldown_check: false
+    review: docker-postgres-playwright-integration-tests
+    on_two_failures: ephemeral-e2-standard-4-on-demand
+    on_host_sleep: ephemeral-e2-standard-4-on-demand
+    fallback: ephemeral-e2-standard-4-on-demand
+
+  - id: colab-reserved
+    status: reserved-not-in-production
+    match:
+      privacy: public
+      complexity: high
+      batch: true
+      needs_gpu: true
+      task_kind: reserved-gpu-evaluation
+    target: colab-gpu-tpu
+    model_shape: google-colab-cli-0.8.0-no-active-sessions
+    cooldown_check: true
+    review: manual-approval-if-adopted
+    on_two_failures: stop
+    on_host_sleep: stop
+    fallback: stop
+
+templates:
+  qwen4-batch:
+    status: accepted-not-in-production
+    evidence: one-acceptance-test-per-machine
+    role: optional-loopback-batch-reference
+    actual_local_load: pi-agent-direct-dispatch

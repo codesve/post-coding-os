@@ -1,0 +1,27 @@
+{
+  "local-qwen4": {
+    "status": "available",
+    "resume_at": null,
+    "updated_at": "2026-01-01T00:00:00Z",
+    "reason": "loopback_resident"
+  },
+  "pi-openai": {
+    "status": "exhausted",
+    "resume_at": null,
+    "updated_at": "2026-01-01T00:00:00Z",
+    "reason": "grant_exhausted"
+  },
+  "pi-google": {
+    "status": "exhausted",
+    "resume_at": null,
+    "updated_at": "2026-01-01T00:00:00Z",
+    "reason": "prepaid_overdraft_http_402"
+  },
+  "agy-claude": {
+    "status": "cooling",
+    "resume_at": "2026-01-01T01:00:00Z",
+    "updated_at": "2026-01-01T00:00:00Z",
+    "check_at": "2026-01-01T01:05:00Z",
+    "reason": "rate_limit_backoff"
+  }
+}
