@@ -80,7 +80,7 @@ The Vimium C file is a generic sample: [`vimium-c/settings.json`](vimium-c/setti
 
 ### 4. Mouseless escape hatch
 
-[`mouseless/config.yaml`](mouseless/config.yaml) is a generic sample: `24×1` and `1×30` strip grids, a `10×3` subgrid, `base_move_speed: 5.0`, movement and wheel multipliers, `HJKL` movement, `Space` left click / `R` right click / `E` middle click, comma/period/slash scrolling, and the `OptionLeft tap` free mode. It contains no personal full keyboard layout table, personal monitor assignments, or local paths; the file is commented as a sample to adjust as needed.
+[`mouseless/config.yaml`](mouseless/config.yaml) is a generic sample aligned with the Mouseless 1.1.0 configuration format (`app_version: 1.1.0-preview.1`). It defines two subgrid layouts: `position_based_columns` uses `24×1` and `1×30` strip grids with a `10×3` subgrid (`subgrid_cols: 10`, `subgrid_rows: 3`), and `position_based_portrait` uses a `5×6` portrait grid with a `5×6` subgrid (`subgrid_cols: 5`, `subgrid_rows: 6`) for portrait displays. It also carries the standard U.S. `keyboard_layout.code_to_char` table, `monitor_assignment_mode: auto`, `base_move_speed: 5.0`, movement and wheel multipliers, `HJKL` movement, `Space` left click / `R` right click / `E` middle click, comma/period/slash scrolling, and the `OptionLeft tap` free mode. It contains no personal monitor assignments, excluded input devices, custom keyboard layout, or local paths; adjust it as needed.
 
 Mouseless is the fallback: use it when the Karabiner mouse layer cannot reach a surface or when temporary grid positioning helps. It has an independent entry point (its own grid and free-mode keys) and is not only triggered from Karabiner. Global custom shortcuts are not duplicated there.
 
@@ -90,7 +90,7 @@ This is a buildable, lintable, and verifiable configuration, not a static snippe
 
 - `rules.ts` generates the committed [`karabiner/karabiner.json`](karabiner/karabiner.json) through the DSL in `utils.ts` (**the generated file is `karabiner.json`**). With the complete rules currently checked in, the selected **`Default` profile** generates **53 rules / 152 manipulators**; the non-selected `Clean` profile has **1 rule / 1 manipulator**. Counts follow the actual generated output.
 - `verify.sh` first parses the JSON, rebuilds `rules.ts` into a temporary directory and compares the output byte-for-byte with the committed config, then runs `karabiner_cli --lint-complex-modifications` if the tool exists on this machine, then runs Python `unittest` checks for structure, behavior, and generic secret/path boundaries, and finally runs the `utils.ts` self-test with isolated inputs. That self-test exercises the DSL helpers (`createHyperKey()`, `createVariableKey()`, `createVariableKeySubLayers()`, `createSimultaneousLayer()`, `window()`, `app()`, `open()`, `quit()`, `hammerspoon()`); `rules.ts` also calls these helpers directly, and `createVariableKeySubLayer()` is exercised through `createVariableKeySubLayers()`.
-- The root [`verify.sh`](verify.sh) additionally checks the Mouseless YAML, Vimium C JSON, all eight PNGs (four Chinese originals plus four English versions, `1080×1440`, no PNG text metadata chunks), that README image references resolve, and a generic privacy scan (default patterns plus any externally injected denylist terms).
+- The root [`verify.sh`](verify.sh) additionally checks the Mouseless 1.1.0 YAML (app version, U.S. `code_to_char` table, column and portrait subgrids, key mappings), Vimium C JSON, all eight PNGs (four Chinese originals plus four English versions, `1080×1440`, no PNG text metadata chunks), that README image references resolve, and a generic privacy scan (default patterns plus any externally injected denylist terms).
 - The tests deliberately do not assert specific application names, website lists, or exact rule/manipulator counts, so editing the real entries later does not cause false failures.
 
 ![TypeScript engineering and responsibility layers](assets/04-engineering-en.png)
@@ -125,7 +125,7 @@ yarn build            # generate karabiner.json from rules.ts
 yarn verify           # JSON parse, temp rebuild comparison, optional lint, unittest, utils self-test
 
 cd ..
-./verify.sh           # also checks Mouseless YAML, Vimium C JSON, 8 PNGs, README image refs, generic privacy scan
+./verify.sh           # also checks Mouseless 1.1.0 YAML (columns + portrait), Vimium C JSON, 8 PNGs, README image refs, generic privacy scan
 ```
 
 - `karabiner/karabiner.json` is generated and committed. Edit `rules.ts` or `utils.ts` and run `yarn build`; do not hand-edit the JSON.
@@ -163,7 +163,7 @@ L1-karabiner-mouseless/
 │       ├── test_rules.py              # structural, behavioral, generic privacy unittest
 │       └── test_utils.ts              # helper self-test
 ├── mouseless/
-│   └── config.yaml                    # generic Mouseless sample
+│   └── config.yaml                    # generic Mouseless 1.1.0 sample with portrait grid
 └── vimium-c/
     └── settings.json                  # generic Vimium C sample
 ```

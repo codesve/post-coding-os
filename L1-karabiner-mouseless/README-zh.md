@@ -80,7 +80,7 @@ Vimium C 文件是通用示例：[`vimium-c/settings.json`](vimium-c/settings.js
 
 ### 4. Mouseless 逃生舱
 
-[`mouseless/config.yaml`](mouseless/config.yaml) 是通用示例：包含 `24×1` 与 `1×30` 条带网格、`10×3` 子网格、`base_move_speed: 5.0`、移动/滚轮倍率、`HJKL` 移动、`Space` 左键 / `R` 右键 / `E` 中键、逗号句号斜杠滚动，以及 `OptionLeft tap` 自由模式。它不包含个人键盘完整 layout 大表、个人显示器分配或本机路径，文件内注释标明为示例、可按需修改。
+[`mouseless/config.yaml`](mouseless/config.yaml) 是通用示例，按 Mouseless 1.1.0 的配置结构对齐（`app_version: 1.1.0-preview.1`）：包含两套子网格布局——`position_based_columns`（`24×1` 与 `1×30` 条带网格，`10×3` 子网格，`subgrid_cols: 10` / `subgrid_rows: 3`）与面向竖屏的 `position_based_portrait`（`5×6` 竖屏网格，`5×6` 子网格，`subgrid_cols: 5` / `subgrid_rows: 6`）；同时保留 `monitor_assignment_mode: auto`、`keyboard_layout.code_to_char` 的标准美式键位表、`base_move_speed: 5.0`、移动/滚轮倍率、`HJKL` 移动、`Space` 左键 / `R` 右键 / `E` 中键、逗号句号斜杠滚动，以及 `OptionLeft tap` 自由模式。它不包含个人显示器分配、排除的输入设备、自定义键盘布局或本机路径，可按需修改。
 
 它的定位是兜底：当 Karabiner 鼠标层没有覆盖某个界面，或者临时需要网格定位时，再进入 Mouseless；Mouseless 有独立入口（自身的网格与自由模式键位），不是只能从 Karabiner 触发。日常全局自定义键不在这里重复定义。
 
@@ -90,7 +90,7 @@ Vimium C 文件是通用示例：[`vimium-c/settings.json`](vimium-c/settings.js
 
 - `rules.ts` 通过 `utils.ts` 里的 DSL 生成并提交 [`karabiner/karabiner.json`](karabiner/karabiner.json)（**生成文件为 `karabiner.json`**）。当前完整规则中，选中的 **`Default` profile** 实际生成 **53 条规则 / 152 个 manipulator**；未选中的 `Clean` profile 为 **1 条规则 / 1 个 manipulator**。数量以实际生成结果为准。
 - `verify.sh` 依次做 JSON 解析、把 `rules.ts` 重新构建到临时目录后与已提交配置逐字节比对、若本机存在 `karabiner_cli` 则执行 `--lint-complex-modifications`、运行 Python `unittest` 检查结构、行为与通用秘密/路径边界，最后用隔离输入运行 `utils.ts` 自测。自测覆盖 `createHyperKey()`、`createVariableKey()`、`createVariableKeySubLayers()`、`createSimultaneousLayer()`、`window()`、`app()`、`open()`、`quit()`、`hammerspoon()` 等 DSL 辅助；`rules.ts` 同样直接调用这些辅助，`createVariableKeySubLayer()` 则通过 `createVariableKeySubLayers()` 测试覆盖。
-- 目录根部的 [`verify.sh`](verify.sh) 再检查 Mouseless YAML、Vimium C JSON、八张 PNG（中英各四张，`1080×1440`，且无 PNG 文本元数据块）、README 图片引用是否存在，以及通用隐私扫描（默认模式 + 外部注入的 denylist 词）。
+- 目录根部的 [`verify.sh`](verify.sh) 再检查 Mouseless 1.1.0 YAML（版本、美式 `code_to_char` 键位表、列网格与竖屏网格、按键映射）、Vimium C JSON、八张 PNG（中英各四张，`1080×1440`，且无 PNG 文本元数据块）、README 图片引用是否存在，以及通用隐私扫描（默认模式 + 外部注入的 denylist 词）。
 - 测试刻意不断言具体应用名、网站清单或精确规则/manipulator 数量，因此后续修改真实条目也不会造成误报。
 
 ![TypeScript 工程化与职责分层](assets/04-engineering.png)
@@ -125,7 +125,7 @@ yarn build            # 由 rules.ts 生成 karabiner.json
 yarn verify           # JSON 解析、临时目录重建一致、可选 lint、unittest、utils 自测
 
 cd ..
-./verify.sh           # 额外校验 Mouseless YAML、Vimium C JSON、8 张 PNG（中英各 4 张）、README 图片引用、通用隐私扫描
+./verify.sh           # 额外校验 Mouseless 1.1.0 YAML（列网格 + 竖屏网格）、Vimium C JSON、8 张 PNG（中英各 4 张）、README 图片引用、通用隐私扫描
 ```
 
 - `karabiner/karabiner.json` 是生成并提交的配置；改键位请编辑 `rules.ts` 或 `utils.ts`，再运行 `yarn build`，不要手改 JSON。
@@ -163,7 +163,7 @@ L1-karabiner-mouseless/
 │       ├── test_rules.py              # 结构、行为与通用隐私 unittest
 │       └── test_utils.ts              # 辅助函数自测
 ├── mouseless/
-│   └── config.yaml                    # 通用 Mouseless 示例
+│   └── config.yaml                    # 通用 Mouseless 1.1.0 示例（含竖屏网格）
 └── vimium-c/
     └── settings.json                  # 通用 Vimium C 示例
 ```

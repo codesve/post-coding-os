@@ -24,17 +24,101 @@ ruby -ryaml - "$root/mouseless/config.yaml" <<'RUBY'
 path = ARGV[0]
 data = YAML.load_file(path)
 raise "classname mismatch" unless data["classname"] == "AppConfig"
+app_version = data["app_version"].to_s
+raise "app_version mismatch: #{app_version.inspect}" unless /\A1\.1\.0(-[0-9A-Za-z.-]+)?\z/.match?(app_version)
+raise "monitor_assignment_mode mismatch" unless data["monitor_assignment_mode"] == "auto"
+raise "custom_monitor_assignments must be empty" unless data["custom_monitor_assignments"] == []
+raise "excluded_input_devices must be empty" unless data["excluded_input_devices"] == []
+
 behavior = data["behavior_configs"].first
 raise "base_move_speed mismatch" unless behavior["base_move_speed"] == 5.0
 raise "move_speed_multiplier mismatch" unless behavior["move_speed_multiplier"] == 3.0
 raise "wheel_speed_multiplier mismatch" unless behavior["wheel_speed_multiplier"] == 4.0
+raise "grid_action_level mismatch" unless behavior["grid_action_level"] == "subgrid"
 
-grid = data["grid_configs"].first
-raise "subgrid_dims mismatch" unless grid["subgrid_dims"] == [10, 3]
-cells = grid["grid_defn"].map { |item| [item["num_cells_x"], item["num_cells_y"], item["callback"]] }
-raise "missing 24x1 strip" unless cells.include?([24, 1, "build_cell_strings"])
-raise "missing 1x30 strip" unless cells.include?([1, 30, "build_cell_strings"])
-raise "missing subgrid cells" unless cells.include?([2, 1, "apply_strings_and_subgrid_to_cells"])
+keyboard = data["keyboard_layout"]
+raise "keyboard layout id mismatch" unless keyboard["id"] == "com.apple.keylayout.US"
+raise "keyboard layout name mismatch" unless keyboard["name"] == "U.S."
+code_to_char = keyboard["code_to_char"]
+raise "code_to_char missing" unless code_to_char.is_a?(Hash) && !code_to_char.empty?
+expected_code_to_char_keys = %w[
+  ArrowDown ArrowLeft ArrowRight ArrowUp AudioVolumeUp Backquote Backslash
+  Backspace BracketLeft BracketRight Comma ContextMenu Delete Digit0 Digit1
+  Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 End Enter Equal
+  Escape F1 F10 F11 F12 F13 F14 F15 F16 F2 F3 F4 F5 F6 F7 F8 F9 Home Insert
+  IntlBackslash KeyA KeyB KeyC KeyD KeyE KeyF KeyG KeyH KeyI KeyJ KeyK KeyL
+  KeyM KeyN KeyO KeyP KeyQ KeyR KeyS KeyT KeyU KeyV KeyW KeyX KeyY KeyZ
+  Lang1 Lang2 Minus NumLock Numpad0 Numpad1 Numpad2 Numpad3 Numpad4 Numpad5
+  Numpad6 Numpad7 Numpad8 Numpad9 NumpadAdd NumpadDecimal NumpadDivide
+  NumpadEnter NumpadEqual NumpadMultiply NumpadSubtract PageDown PageUp
+  Period Quote Semicolon Slash Space Tab
+]
+expected_code_to_char_keys.sort!
+raise "expected code_to_char key table must have 101 unique keys" unless expected_code_to_char_keys.length == 101 && expected_code_to_char_keys.uniq.length == 101
+missing_keys = expected_code_to_char_keys - code_to_char.keys
+unexpected_keys = code_to_char.keys - expected_code_to_char_keys
+unless missing_keys.empty? && unexpected_keys.empty?
+  raise "code_to_char key set mismatch: missing=#{missing_keys.sort.join(',')} unexpected=#{unexpected_keys.sort.join(',')}"
+end
+code_to_char.each do |key, value|
+  values = value.is_a?(Array) ? value : [value]
+  raise "code_to_char #{key} must contain non-empty strings" unless !values.empty? && values.all? { |item| item.is_a?(String) && !item.empty? }
+end
+("A".."Z").each do |letter|
+  raise "code_to_char Key#{letter} mismatch" unless code_to_char["Key#{letter}"] == [letter.downcase, letter]
+end
+raise "code_to_char Quote mismatch" unless code_to_char["Quote"] == ["'", '"']
+raise "code_to_char ArrowLeft mismatch" unless code_to_char["ArrowLeft"] == "\x1C"
+
+all_action_keys = "QWERT YUIOP ASDFG HJKL; ZXCVB NM,./"
+compact_action_keys = all_action_keys.delete(" ")
+raise "subgrid action keys must be 30 unique keys" unless compact_action_keys.length == 30 && compact_action_keys.chars.uniq.length == compact_action_keys.length
+
+grids = data["grid_configs"]
+raise "expected exactly two grids, got #{grids.length}" unless grids.length == 2
+grids_by_name = {}
+grids.each do |grid|
+  grid_name = grid["name"]
+  raise "duplicate grid name #{grid_name.inspect}" if grids_by_name.key?(grid_name)
+  grids_by_name[grid_name] = grid
+end
+
+columns = grids_by_name["position_based_columns"]
+raise "missing position_based_columns" unless columns
+raise "columns subgrid_cols mismatch" unless columns["subgrid_cols"] == 10
+raise "columns subgrid_rows mismatch" unless columns["subgrid_rows"] == 3
+raise "columns strategy mismatch" unless columns["strategy"] == "subgrid"
+raise "columns subgrid_dims should be replaced by subgrid_cols/subgrid_rows" if columns.key?("subgrid_dims")
+raise "columns subgrid action keys mismatch" unless columns["subgrid_mouse_action_keys"] == all_action_keys
+columns_cells = columns["grid_defn"].map { |item| [item["num_cells_x"], item["num_cells_y"], item["callback"]] }
+raise "missing 24x1 strip" unless columns_cells.include?([24, 1, "build_cell_strings"])
+raise "missing 1x30 strip" unless columns_cells.include?([1, 30, "build_cell_strings"])
+raise "missing column subgrid cells" unless columns_cells.include?([2, 1, "apply_strings_and_subgrid_to_cells"])
+raise "unexpected column grid cells" unless columns_cells.length == 3
+
+portrait = grids_by_name["position_based_portrait"]
+raise "missing position_based_portrait" unless portrait
+raise "portrait subgrid_cols mismatch" unless portrait["subgrid_cols"] == 5
+raise "portrait subgrid_rows mismatch" unless portrait["subgrid_rows"] == 6
+raise "portrait strategy mismatch" unless portrait["strategy"] == "subgrid"
+raise "portrait subgrid_dims should be replaced by subgrid_cols/subgrid_rows" if portrait.key?("subgrid_dims")
+raise "portrait always_show_subgrid mismatch" unless portrait["always_show_subgrid"] == false
+raise "portrait nudges_per_cell mismatch" unless portrait["nudges_per_cell"] == 4
+raise "portrait hold_subgrid_key_for_nudge mismatch" unless portrait["hold_subgrid_key_for_nudge"] == true
+raise "portrait subgrid action keys mismatch" unless portrait["subgrid_mouse_action_keys"] == all_action_keys
+expected_portrait_layers = [
+  {"border_width" => 0.0, "callback" => "build_cell_strings", "keys" => all_action_keys, "num_cells_x" => 5, "num_cells_y" => 6},
+  {"border_width" => 1.0, "callback" => "build_cell_strings", "keys" => all_action_keys, "num_cells_x" => 5, "num_cells_y" => 6},
+  {"border_width" => 0.0, "callback" => "apply_strings_and_subgrid_to_cells", "keys" => "", "num_cells_x" => 2, "num_cells_y" => 1}
+]
+raise "portrait grid_defn mismatch: #{portrait['grid_defn'].inspect}" unless portrait["grid_defn"] == expected_portrait_layers
+
+[columns, portrait].each do |grid|
+  grid["grid_defn"].each do |cell|
+    next unless cell["callback"] == "build_cell_strings"
+    raise "#{grid['name']} cell keys mismatch" unless cell["keys"] == all_action_keys
+  end
+end
 
 entries = data["keymaps"].first["entries"]
 expected = {
@@ -55,9 +139,9 @@ expected.each do |key, value|
   raise "#{key} expected #{value.inspect}, got #{entries[key].inspect}" unless entries[key] == value
 end
 
-puts "mouseless YAML parsed: grid=24x1 + 1x30, subgrid=10x3, base_move_speed=5.0"
+puts "mouseless YAML parsed: v#{data['app_version']}, columns=24x1 + 1x30 (subgrid 10x3), portrait=5x6 (subgrid 5x6), monitor_assignment_mode=auto, base_move_speed=5.0"
 RUBY
-pass "Mouseless YAML parse and key mapping assertions"
+pass "Mouseless YAML parse, keyboard layout, dual-grid, and key mapping assertions"
 
 # 3. Vimium C JSON parse + structural settings assertions.
 python3 - "$root/vimium-c/settings.json" <<'PY'
