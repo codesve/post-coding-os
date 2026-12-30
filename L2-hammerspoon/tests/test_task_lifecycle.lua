@@ -564,9 +564,20 @@ test("keyboard cleaner rejects missing karabiner_cli before creating hs.task", f
 		"lock keeps recovery intent and reports launch failure")
 end)
 
-test("orca_bots init is idempotent and shutdown releases all hotkeys and watcher once", function()
-	local watchers, hotkeys = {}, {}
+test("orca_bots init is idempotent and shutdown releases hotkeys, watchers without pending timers", function()
+	local watchers, hotkeys, maccyWatchers = {}, {}, {}
 	local shutdowns = 0
+	local maccy = {}
+	function maccy:bundleID() return "org.p0deje.Maccy" end
+	function maccy:pid() return 200 end
+	function maccy:allWindows() return {} end
+	function maccy:newWatcher(callback)
+		local watcher = { callback = callback, started = false, stopped = false }
+		function watcher:start() self.started = true end
+		function watcher:stop() self.stopped = true end
+		maccyWatchers[#maccyWatchers + 1] = watcher
+		return watcher
+	end
 	local hs = {
 		application = {
 			watcher = { new = function(callback)
@@ -578,6 +589,10 @@ test("orca_bots init is idempotent and shutdown releases all hotkeys and watcher
 			end },
 			frontmostApplication = function()
 				return { bundleID = function() return "com.example.other" end }
+			end,
+			applicationsForBundleID = function(id)
+				if id == "org.p0deje.Maccy" then return { maccy } end
+				return {}
 			end,
 		},
 		hotkey = { new = function(_, key, callback)
@@ -597,20 +612,24 @@ test("orca_bots init is idempotent and shutdown releases all hotkeys and watcher
 	local module = loadModule("orca_bots", setmetatable({ hs = hs }, { __index = _G }))
 	module.init()
 	module.init()
-	assert(#watchers == 1, "double init must reuse the single watcher")
-	assert(#hotkeys == 9, "double init must not create duplicate hotkeys")
+	assert(#watchers == 1, "double init must reuse the single app watcher")
+	assert(#maccyWatchers == 1 and maccyWatchers[1].started,
+		"double init must reuse the single Maccy AX watcher")
+	assert(#hotkeys == 10, "double init must not create duplicate hotkeys")
+	assert(hotkeys[10].key == "n", "Cmd+Opt+N hotkey must be registered")
 	hs.shutdownCallback()
 	assert(shutdowns == 1)
-	assert(watchers[1].stopped and #hotkeys == 9)
+	assert(watchers[1].stopped and maccyWatchers[1].stopped and #hotkeys == 10)
 	for _, hotkey in ipairs(hotkeys) do assert(hotkey.deleted, "hotkey should be deleted on shutdown") end
 	assert(module.watcher == nil and module.cleanup == nil)
 
 	-- Re-init after stop creates one fresh set and cleans it again.
 	module.init()
-	assert(#watchers == 2 and #hotkeys == 18)
+	assert(#watchers == 2 and #maccyWatchers == 2 and #hotkeys == 20)
+	assert(maccyWatchers[2].started)
 	hs.shutdownCallback()
-	assert(shutdowns == 2 and watchers[2].stopped)
-	for index = 10, 18 do assert(hotkeys[index].deleted) end
+	assert(shutdowns == 2 and watchers[2].stopped and maccyWatchers[2].stopped)
+	for index = 11, 20 do assert(hotkeys[index].deleted) end
 end)
 
 print(passed .. " task lifecycle tests passed")
