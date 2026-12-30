@@ -2130,13 +2130,17 @@ local function selectTargetItem(items, now)
 	local valid, reason = validateItems(items)
 	if not valid then return nil, reason end
 	if #valid == 0 then return nil, "no_open_items" end
-	for _, item in ipairs(valid) do
-		local chat = item.chat
-		if type(chat) == "table" and chat.kind == "home" then
+	now = now or (os.time() * 1000)
+	-- Active Needs you items rank first. Prefer Home only within the
+	-- highest available group, preserving display order among matches.
+	local ordered = orderItemsForDisplay(valid, now)
+	local topGroup = itemDisplayGroup(ordered[1], now)
+	for _, item in ipairs(ordered) do
+		if itemDisplayGroup(item, now) ~= topGroup then break end
+		if type(item.chat) == "table" and item.chat.kind == "home" then
 			return item.number, nil, true
 		end
 	end
-	local ordered = orderItemsForDisplay(valid, now)
 	return ordered[1].number, nil, false
 end
 
@@ -3046,13 +3050,6 @@ local function requestItemPage(job, cursor)
 		end
 		for _, item in ipairs(items) do
 			job.items[#job.items + 1] = item
-			local chat = item.chat
-			if type(chat) == "table" and chat.kind == "home" then
-				job.targetNumber = item.number
-				job.fromHome = true
-				startOpenItem(job)
-				return
-			end
 		end
 		local nextCursor = result.nextCursor
 		if nextCursor ~= nil then
@@ -3068,13 +3065,15 @@ local function requestItemPage(job, cursor)
 			requestItemPage(job, nextCursor)
 			return
 		end
-		if #job.items == 0 then
-			abortItemJob(job, ERROR_MESSAGES.no_open_items, false)
+		-- A later page can outrank even a Needs you Home item. Deduplicate
+		-- across pages and select only after the cursor is exhausted.
+		local number, reason, fromHome = selectTargetItem(job.items)
+		if not number then
+			abortItemJob(job, ERROR_MESSAGES[reason] or "Item 列表格式异常", false)
 			return
 		end
-		local ordered = orderItemsForDisplay(job.items)
-		job.targetNumber = ordered[1].number
-		job.fromHome = false
+		job.targetNumber = number
+		job.fromHome = fromHome
 		startOpenItem(job)
 	end)
 end

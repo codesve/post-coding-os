@@ -284,7 +284,7 @@ local function orcaShortcuts()
 			{ "Hammerspoon", "Cmd-Ctrl-p", "展开 / 收起当前 Workspaces / Threads 侧栏分组（Toggle merged Workspaces/Threads section；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "toggle_projects_section" },
 			{ "Hammerspoon", "Cmd-Ctrl-t", "展开 / 收起当前 Workspaces / Threads 侧栏分组（Toggle merged Workspaces/Threads section；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "toggle_threads_section" },
 			{ "Hammerspoon", "Cmd-Ctrl-e", "展开 / 收起当前 Bot 聊天（无选中 Bot 时用当前会话所属 Bot；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "toggle_bot_chats" },
-			{ "Hammerspoon", "Cmd-Ctrl-o", "打开当前 Bot 的待办 Item（优先 Home 会话最近待办，否则列表首个；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "activate_item" },
+			{ "Hammerspoon", "Cmd-Ctrl-o", "打开当前 Bot 的待办 Item（优先 Needs you，组内优先 Home 会话，再按列表顺序；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "activate_item" },
 			{ "Hammerspoon", "Cmd-Ctrl-h", "打开当前 Bot 明细首页（直达总览，含退出 Item 详情 / 设置页；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "open_bot_home" },
 			{ "Hammerspoon", "Cmd-Ctrl-,", "打开当前 Bot 设置页（Bot settings；Hammerspoon）", "cmd,ctrl", nil, "orca_key", "open_bot_settings" },
 	}

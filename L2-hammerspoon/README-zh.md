@@ -38,7 +38,7 @@ L2 支持 **23 个窗口动作**。L1 将其中 22 个映射到 `Tab + W` 子层
 ![六个场景涵盖 AI 额度、Orca Bot、输入法、键盘清洁、桌面开关与系统监听](assets/04-utilities.png)
 
 - **AI 额度菜单栏监控。** `quota_*` 模块与 `quota_provider.py` 通过结构化 CLI 与 API 输出查询本机 Codex、本机 AGY 与 OpenCode Go，按账号缓存 AGY 与 OpenCode Go 快照，并在菜单栏标记过期或故障来源。OpenCode Go 通过官方 `/inference/go/v1/usage` 接口展示 5 小时、每周和每月剩余比例，凭据仅在内存中读取自 `OPENCODE_API_KEY` 或临时本地 `opencode serve` 的一次性随机 Basic Auth 密码，不打印、不落盘。远端 AGY 探测默认关闭，仅在启动 Hammerspoon 前显式设置 `QUOTA_REMOTE_HOST` 为 SSH 主机别名时才会启用 `Remote Host` 来源。
-- **Orca Bot 快捷切换与快捷操作。** 仅在 Orca 处于前台时，按 `Cmd+1` 到 `Cmd+9` 选择对应的可见 Bot，按 `Cmd+Opt+N` 二次确认后通过 Orca CLI 重开当前 Bot 的 Home 聊天。`Cmd+Ctrl` 快捷键可展开或折叠（收起）Bots 或合并后的 Workspaces/Threads 侧栏分组（`B`、`P`、`T`）、展开或折叠（收起）当前 Bot 聊天（`E`）、打开待办 Item（`O`）、直达 Bot 明细首页（`H`）或打开 Bot 设置（`,`）。选择与导航会校验焦点，在 Item 详情与主聊天输入框之间跟随焦点，适配合并及扁平侧栏结构，限制 AX 扫描耗时，并在进程退出后清理临时输出。其他应用保留自己的快捷键。
+- **Orca Bot 快捷切换与快捷操作。** 仅在 Orca 处于前台时，按 `Cmd+1` 到 `Cmd+9` 选择对应的可见 Bot，按 `Cmd+Opt+N` 二次确认后通过 Orca CLI 重开当前 Bot 的 Home 聊天。`Cmd+Ctrl` 快捷键可展开或折叠（收起）Bots 或合并后的 Workspaces/Threads 侧栏分组（`B`、`P`、`T`）、展开或折叠（收起）当前 Bot 聊天（`E`）、打开待办 Item（`O`）、直达 Bot 明细首页（`H`）或打开 Bot 设置（`,`）。`Cmd+Ctrl+O` 跨页优先打开未暂停的 **Needs you** 条目，在最高优先级分组内优先选 Home 会话，再按列表顺序选择。选择与导航会校验焦点，在 Item 详情与主聊天输入框之间跟随焦点，适配合并及扁平侧栏结构，限制 AX 扫描耗时，并在进程退出后清理临时输出。其他应用保留自己的快捷键。
 - **按应用自动切输入法。** 通过 L2 聚焦应用时，微信、Lark 和 QQ 保留当前输入法，其他应用切到英文。
 - **键盘清洁锁定模式。** 按 `Tab + H + C` 触发 `clean-keyboard` 后即可擦拭键盘。同时按 `Esc + Space + Return` 解锁，恢复 Karabiner 的 Default 配置并重新打开 Mouseless。
 - **实用桌面小开关。** 切换防休眠、显示实时按键浮层，或复制前台应用的名称和 Bundle ID。
@@ -116,12 +116,12 @@ L2 包含 **14 个 Lua 模块**、1 个 Python 提供器脚本和 2 个快捷键
 | [`tests/test_dock.lua`](tests/test_dock.lua) | 23 个命名用例 | 多屏 Dock 显隐边距、负坐标显示器、拔屏迁移、重复通知、宽度变化、AX 回退、错误隔离、定时器 |
 | [`tests/test_cheatsheet.lua`](tests/test_cheatsheet.lua) | 11 个命名用例 | 数据源解析、转义竖线、搜索别名、旧条目排除、缺失数据源、动作分发、Orca 快捷键清单与前台守卫 |
 | [`tests/test_orca_bots.lua`](tests/test_orca_bots.lua) | 99 个命名用例 | 前台与 Maccy 面板门控、行重排、AXPress、指针回退、投递前遮挡/失焦与按下失败复核、写前共享截止时间与最终树归属检查、新聊天确认与 CLI 校验、受限 Bot 扫描、跨行脱敏与截止时间、Item/聊天焦点钩子 |
-| [`tests/test_orca_keys.lua`](tests/test_orca_keys.lua) | 150 个命名用例 | 共享 Orca 守卫、合并及旧版侧栏分组、Bot 聊天展开/折叠、Item 查找与分页、Bot Home/设置导航、扁平与右侧栏外壳、Item/聊天焦点校验与在导航或手动切换焦点时取消异步聚焦重试、行复用与截止时间写前复核、跨列表/归属 fail-closed 检查、AX 截止时间、CLI 环境隔离、跨行脱敏与进程退出后异步清理临时文件 |
+| [`tests/test_orca_keys.lua`](tests/test_orca_keys.lua) | 156 个命名用例 | 共享 Orca 守卫、合并及旧版侧栏分组、Bot 聊天展开/折叠、Item 查找与分页、Bot Home/设置导航、扁平与右侧栏外壳、Item/聊天焦点校验与在导航或手动切换焦点时取消异步聚焦重试、行复用与截止时间写前复核、跨列表/归属 fail-closed 检查、AX 截止时间、CLI 环境隔离、跨行脱敏与进程退出后异步清理临时文件 |
 | [`tests/test_task_lifecycle.lua`](tests/test_task_lifecycle.lua) | 8 个命名用例 | 监听/任务合并、同步目录环境变量处理、超时清理、重载安全、清洁模式恢复、Orca 热键生命周期 |
 | [`tests/test_quota_menubar.lua`](tests/test_quota_menubar.lua) | 1 个端到端场景 | 固定 AGY 账号槽位、按账号与 OpenCode Go 快照及缓存、仅汇总 AGY 的 Gemini 分组及提醒、OpenCode Go 降级与暂停、失败退避、过期回退、任务超时、重载清理、GC |
 | [`tests/test_quota_provider.py`](tests/test_quota_provider.py) | 24 个命名用例 | Codex app-server stdio/RPC、AGY JSON 解析、别名脱敏、按需启用的 SSH 错误、OpenCode Go 解析/schema、本地 Basic Auth、拒绝重定向、脱敏用量错误、未知身份拒绝、小数秒重置时间、进程组回收、取消 |
 
-合计 **298 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 299 项 Lua 校验**，再加 **24 个 Python 提供器用例 = 共 323 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 7 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
+合计 **304 个命名 Lua 用例 + 1 个端到端 Lua 场景 = 305 项 Lua 校验**，再加 **24 个 Python 提供器用例 = 共 329 项校验全部通过**。`verify.sh` 会执行所有 Lua 模块与测试的 `luac -p` 语法检查、Python 语法检查并运行 Python 提供器测试、运行全部 7 个 Lua 测试文件、校验 8 张 PNG（尺寸、分块 CRC、无文本元数据）、解析 README 配图引用，并运行覆盖 Lua、Python 与文档文件且支持外部禁词注入的通用隐私扫描。
 
 ## 隐私与范围
 

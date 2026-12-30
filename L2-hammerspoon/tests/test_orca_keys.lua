@@ -1976,6 +1976,83 @@ test("activate item prefers the Home chat item with strict number matching and p
 	f:teardown()
 end)
 
+-- Put every candidate on screen and assert that no intermediate page
+-- triggers a press, even if it already contains a Needs you Home item.
+local function assertItemChoice(pages, expected)
+	local f = fixture()
+	f:selectBot(2)
+	setBotName(f, 2, "Beta Bot")
+	local buttons = {}
+	for _, items in ipairs(pages) do
+		for _, item in ipairs(items) do
+			if not buttons[item.number] then
+				local _, button = f:addSidebarItem(item.number, "Candidate")
+				buttons[item.number] = button
+			end
+		end
+	end
+	local task = startItemLookup(f)
+	for index, items in ipairs(pages) do
+		local cursor = index < #pages and ("page-" .. (index + 1)) or nil
+		finishItemLookup(f, task, items, 0, cursor)
+		if cursor then
+			assert(#f.presses == 0 and #f.events == 0 and #f.tasks == index + 1)
+			task = f:lastTask()
+		end
+	end
+	assert(#f.tasks == #pages and #f.presses == 1 and f.presses[1] == buttons[expected])
+	assert(#f.events == 0 and #f.alerts == 0)
+	f:teardown()
+end
+
+test("activate item prioritizes Needs you over a working Home item", function()
+	assertItemChoice({ {
+		{ number = 1, status = "in_progress", chat = { kind = "home" }, lastActivityAt = 900 },
+		{ number = 2, status = "needs_you", chat = { kind = "automation" }, lastActivityAt = 100 },
+	} }, 2)
+end)
+
+test("activate item prefers Home within Needs you, then the most recent activity", function()
+	assertItemChoice({ {
+		{ number = 1, status = "needs_you", chat = { kind = "automation" }, lastActivityAt = 900 },
+		{ number = 2, status = "needs_you", chat = { kind = "home" }, lastActivityAt = 100 },
+		{ number = 3, status = "needs_you", chat = { kind = "home" }, lastActivityAt = 300 },
+	} }, 3)
+end)
+
+test("activate item looks past a working Home item for Needs you on later pages", function()
+	assertItemChoice({
+		{ { number = 1, status = "in_progress", chat = { kind = "home" }, lastActivityAt = 900 } },
+		{ { number = 2, status = "needs_you", chat = { kind = "automation" }, lastActivityAt = 100 } },
+	}, 2)
+end)
+
+test("activate item compares expired snoozes across pages of Needs you Home items", function()
+	local now = os.time() * 1000
+	assertItemChoice({
+		{ { number = 1, status = "needs_you", chat = { kind = "home" }, lastActivityAt = now - 2000 } },
+		{ { number = 2, status = "needs_you", chat = { kind = "home" },
+			lastActivityAt = now - 3000, snoozedUntil = now - 1000 } },
+	}, 2)
+end)
+
+test("activate item keeps the first copy of a conflicting number across pages", function()
+	assertItemChoice({
+		{ { number = 1, status = "in_progress", chat = { kind = "home" } } },
+		{ { number = 1, status = "needs_you", chat = { kind = "home" } } },
+		{ { number = 2, status = "needs_you", chat = { kind = "automation" } } },
+	}, 2)
+end)
+
+test("activate item keeps display group order without active Needs you items", function()
+	assertItemChoice({ {
+		{ number = 1, status = "waiting", chat = { kind = "home" }, lastActivityAt = 999 },
+		{ number = 2, status = "in_progress", lastActivityAt = 100 },
+		{ number = 3, status = "planned", lastActivityAt = 999 },
+		{ number = 4, status = "needs_you", chat = { kind = "home" }, snoozedUntil = os.time() * 1000 + 60000 },
+	} }, 2)
+end)
+
 test("activate item paginates, guards repeated cursors, and orders fallback like the Home panel", function()
 	local f = fixture()
 	f:selectBot(2)
@@ -1997,8 +2074,11 @@ test("activate item paginates, guards repeated cursors, and orders fallback like
 	finishItemLookup(f, page2, {
 		{ number = 516, status = "needs_you", chat = { kind = "home" }, lastActivityAt = 100 },
 	}, 0, "cursor-2")
+	assert(#f.tasks == 3 and #f.presses == 0, "must wait for the last page")
+	finishItemLookup(f, f:lastTask(), {
+		{ number = 517, status = "in_progress", chat = { kind = "automation" }, lastActivityAt = 900 },
+	})
 	assert(f.presses[#f.presses] == btn516, "Home item on page 2 must still be opened")
-	assert(#f.tasks == 2, "pagination must stop once the Home item is found")
 	-- Fallback uses the Home panel group order (needs_you before working), not raw CLI order.
 	f:showItemList()
 	btn514 = select(2, f:addSidebarItem(514, "Needs you item"))
@@ -2012,6 +2092,7 @@ test("activate item paginates, guards repeated cursors, and orders fallback like
 	-- Repeated cursor must terminate instead of looping forever.
 	f:showItemList()
 	f:addSidebarItem(515, "Other")
+	local tasksBeforeRepeat = #f.tasks
 	local task4 = startItemLookup(f)
 	finishItemLookup(f, task4, {
 		{ number = 515, status = "working", chat = { kind = "automation" } },
@@ -2021,7 +2102,7 @@ test("activate item paginates, guards repeated cursors, and orders fallback like
 		{ number = 515, status = "working", chat = { kind = "automation" } },
 	}, 0, "same-cursor")
 	assert(f.alerts[#f.alerts]:find("分页超过上限", 1, true), f.alerts[#f.alerts])
-	assert(#f.tasks == 5, "repeated cursor must not start another page")
+	assert(#f.tasks == tasksBeforeRepeat + 2, "repeated cursor must not start another page")
 	assert(#f:activeTimers() == 0)
 	assert(btn515 ~= btn514)
 	f:teardown()
@@ -2339,7 +2420,7 @@ test("activate item scrubs inherited ORCA_AGENT_SESSION_ID while preserving PATH
 	assert(task2.environmentSets == 1, "second page must also set a filtered environment")
 	assert(task2.env.ORCA_AGENT_SESSION_ID == nil, "second page must not inherit ORCA_AGENT_SESSION_ID")
 	assert(task2.env.PATH == f.inheritedEnv.PATH, "second page must preserve PATH")
-	finishItemLookup(f, task2, { { number = 516, chat = { kind = "home" } } })
+	finishItemLookup(f, task2, { { number = 516, status = "in_progress", chat = { kind = "home" } } })
 	assert(f.presses[#f.presses] ~= nil)
 	f:teardown()
 end)
@@ -3011,6 +3092,15 @@ test("selectItemTarget and orderItemTargets follow Home panel grouping", functio
 		{ number = 11, status = "needs_you", chat = { kind = "home" } },
 	})
 	assert(number == 11 and err == nil and fromHome == true)
+	local items = {
+		{ number = 12, status = "in_progress", chat = { kind = "home" }, lastActivityAt = 900 },
+		{ number = 13, status = "needs_you", chat = { kind = "automation" }, lastActivityAt = 500 },
+		{ number = 14, status = "needs_you", chat = { kind = "home" }, lastActivityAt = 100, snoozedUntil = 2000 },
+	}
+	number, err, fromHome = f.module.selectItemTarget(items, 1000)
+	assert(number == 13 and err == nil and fromHome == false)
+	number, err, fromHome = f.module.selectItemTarget(items, 2000)
+	assert(number == 14 and err == nil and fromHome == true)
 	local ordered = assert(f.module.orderItemTargets({
 		{ number = 20, status = "in_progress", lastActivityAt = 500 },
 		{ number = 21, status = "needs_you", lastActivityAt = 100 },

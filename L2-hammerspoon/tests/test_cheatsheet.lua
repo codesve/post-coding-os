@@ -275,6 +275,8 @@ test("Orca shortcut catalog includes new Bot and Hammerspoon fallback entries", 
 	local env = environment()
 	local choices = env.choices("group:orca")
 	assert(findChoice(choices, "Orca", "Cmd-Opt-n"))
+	assert(findChoice(choices, "Orca", "Cmd-Ctrl-o",
+		"打开当前 Bot 的待办 Item（优先 Needs you，组内优先 Home 会话，再按列表顺序；Hammerspoon）"))
 	for _, key in ipairs({ "Cmd-Ctrl-b", "Cmd-Ctrl-p", "Cmd-Ctrl-t", "Cmd-Ctrl-e",
 		"Cmd-Ctrl-o", "Cmd-Ctrl-h", "Cmd-Ctrl-," }) do
 		assert(findChoice(choices, "Orca", key), "missing Orca fallback: " .. key)
