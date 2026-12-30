@@ -75,6 +75,14 @@ local function environment(options)
 	end
 	local mockHs = {
 		configdir = options.configdir or root,
+		application = {
+			frontmostApplication = function()
+				if options.frontmostBundleId == nil then return nil end
+				local app = { _bundle = options.frontmostBundleId }
+				function app:bundleID() return self._bundle end
+				return app
+			end,
+		},
 		fs = {
 			pathToAbsolute = function(path) return path end,
 		},
@@ -96,7 +104,10 @@ local function environment(options)
 			return chooser
 		end },
 		urlevent = { openURL = function(url) record("url", url) end },
-		eventtap = { keyStroke = function(mods, key) record("keystroke", table.concat(mods, "+") .. "+" .. key) end },
+		eventtap = { keyStroke = function(mods, key, _, targetApp)
+			record("keystroke", table.concat(mods, "+") .. "+" .. key)
+			env.events[#env.events].targetBundle = targetApp and targetApp._bundle or nil
+		end },
 		task = { new = function(command, _, args)
 			assert(command == "/usr/bin/open")
 			return { start = function() record("open_path", args[1]) end }
@@ -125,6 +136,20 @@ local function environment(options)
 				return { switchToEnglish = function() env.englishSwitches = env.englishSwitches + 1 end }
 			elseif name == "window" then
 				return { focusApp = function(app) record("launch", app) end }
+			elseif name == "orca_keys" then
+				return { perform = function(action) record("orca_key", action); return true end }
+			elseif name == "orca_bots" then
+				return {
+					newChat = function() record("orca_new_chat", "newChat"); return true, "confirming" end,
+					select = function(index, callback)
+						record("orca_select", tostring(index))
+						if options.orcaSelectFailure then
+							if callback then callback(options.orcaSelectFailure) end
+							return false, options.orcaSelectFailure
+						end
+						return true, "verifying"
+					end,
+				}
 			end
 			error("unexpected module: " .. name)
 		end,
@@ -243,6 +268,45 @@ test("application launch, keystroke and folder actions are preserved", function(
 	assert(#env.events == 2)
 	assert(env.events[1].kind == "keystroke" and env.events[1].value == "cmd+space")
 	assert(env.events[2].kind == "open_path" and env.events[2].value == (os.getenv("HOME") or "~") .. "/Documents")
+end)
+
+
+test("Orca shortcut catalog includes new Bot and Hammerspoon fallback entries", function()
+	local env = environment()
+	local choices = env.choices("group:orca")
+	assert(findChoice(choices, "Orca", "Cmd-Opt-n"))
+	for _, key in ipairs({ "Cmd-Ctrl-b", "Cmd-Ctrl-p", "Cmd-Ctrl-t", "Cmd-Ctrl-e",
+		"Cmd-Ctrl-o", "Cmd-Ctrl-h", "Cmd-Ctrl-," }) do
+		assert(findChoice(choices, "Orca", key), "missing Orca fallback: " .. key)
+	end
+	assert(findChoice(env.choices("group:orca hammerspoon"), "Orca", "Cmd-Ctrl-h"))
+end)
+
+test("Orca fallback actions dispatch only while Orca is frontmost", function()
+	local env = environment({ frontmostBundleId = "com.stablyai.orca" })
+	local function select(query, app, key)
+		env.chooser.callback(assert(findChoice(env.choices(query), app, key)))
+	end
+	select("Cmd-Ctrl-h", "Orca", "Cmd-Ctrl-h")
+	assert(env.events[1].kind == "orca_key" and env.events[1].value == "open_bot_home")
+	select("Cmd-Ctrl-o", "Orca", "Cmd-Ctrl-o")
+	assert(env.events[2].kind == "orca_key" and env.events[2].value == "activate_item")
+	select("Cmd-Opt-n", "Orca", "Cmd-Opt-n")
+	assert(env.events[3].kind == "orca_new_chat")
+	select("Cmd-1 Orca", "Orca", "Cmd-1")
+	local foundSelect = false
+	for _, item in ipairs(env.events) do
+		if item.kind == "orca_select" and item.value == "1" then foundSelect = true end
+	end
+	assert(foundSelect, "Orca bot number shortcut must delegate to orca_bots.select")
+
+	local blocked = environment({ frontmostBundleId = "com.example.other" })
+	local function selectBlocked(query, app, key)
+		blocked.chooser.callback(assert(findChoice(blocked.choices(query), app, key)))
+	end
+	selectBlocked("Cmd-Ctrl-h", "Orca", "Cmd-Ctrl-h")
+	selectBlocked("Cmd-Opt-n", "Orca", "Cmd-Opt-n")
+	assert(#blocked.events == 2 and blocked.events[1].kind == "alert" and blocked.events[2].kind == "alert")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
